@@ -1,9 +1,11 @@
 import type { AddressInfo } from 'node:net';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { io, type Socket } from 'socket.io-client';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
+import { uploadFile } from './files.js';
 import { createTestApp, createWorkspace, signUp, type FakeMailService, type TestUser, resetDatabase } from './helpers.js';
 
 interface Evt { type: string; taskKey: string; projectId: string; actorId: string; fields?: string[]; statusId?: string }
@@ -219,6 +221,115 @@ describe('Realtime (e2e)', () => {
       const task = await mk('Still visible');
       await waitFor(aliceEvents, (e) => e.taskKey === task.key);
       await waitFor(b.events, (e) => e.taskKey === task.key);
+    });
+  });
+
+  describe('changes inside a task', () => {
+    it('tells watchers when checklists, links, comments, files and time change, and only those who can see the project', async () => {
+      const a = await mk('Alpha');
+      const b = await mk('Beta');
+      const { s: watcher, events } = await connect(bob.token);
+      await subscribe(watcher, project.id);
+      const { s: outsider, events: outsiderEvents } = await connect(eve.token);
+      expect((await subscribe(outsider, project.id)).ok).toBe(false);
+      const touched = (key: string, field: string) => waitFor(events, (e) => e.type === 'touched' && e.taskKey === key && !!e.fields?.includes(field));
+
+      const cl = (await http().post(api(`/tasks/${a.key}/checklists`)).set(alice.auth).send({ title: 'DoD' }).expect(201)).body;
+      await touched(a.key, 'checklists');
+      events.length = 0;
+      const item = (await http().post(api(`/tasks/${a.key}/checklists/${cl.id}/items`)).set(alice.auth).send({ text: 'x' }).expect(201)).body.items[0];
+      await touched(a.key, 'checklists');
+      events.length = 0;
+      await http().patch(api(`/tasks/${a.key}/checklists/${cl.id}/items/${item.id}`)).set(alice.auth).send({ done: true }).expect(200);
+      await touched(a.key, 'checklists');
+
+      await http().post(api(`/tasks/${a.key}/relations`)).set(alice.auth)
+      .send({ type: 'RELATES', targetTask: b.key }).expect(204);
+      await touched(a.key, 'relations');
+      await touched(b.key, 'relations'); // the other end changes too
+
+      const c = (await http().post(api(`/tasks/${a.key}/comments`)).set(alice.auth).send({ body: 'first' }).expect(201)).body;
+      events.length = 0;
+      await http().patch(api(`/tasks/${a.key}/comments/${c.id}`)).set(alice.auth).send({ body: 'edited' }).expect(200);
+      await touched(a.key, 'comments');
+      events.length = 0;
+      await http().delete(api(`/tasks/${a.key}/comments/${c.id}`)).set(alice.auth).expect(204);
+      await touched(a.key, 'comments');
+
+      const { confirm } = await uploadFile(app, api(`/tasks/${a.key}/attachments`), alice.auth, Buffer.from('data'), 'd.txt');
+      const att = (await confirm().expect(201)).body;
+      await touched(a.key, 'attachments');
+      events.length = 0;
+      await http().delete(api(`/tasks/${a.key}/attachments/${att.id}`)).set(alice.auth).expect(204);
+      await touched(a.key, 'attachments');
+
+      await http().post(api(`/tasks/${a.key}/time`)).set(alice.auth).send({ minutes: 30 }).expect(201);
+      await touched(a.key, 'time');
+      await quiet();
+      expect(outsiderEvents).toEqual([]);
+    });
+
+    it('does not trigger automation or webhooks for those changes (they only reach live clients)', async () => {
+      const a = await mk('Quiet');
+      const sent: string[] = [];
+      app.get(EventEmitter2).onAny((name) => sent.push(String(name)));
+      await http().post(api(`/tasks/${a.key}/checklists`)).set(alice.auth).send({ title: 'DoD' }).expect(201);
+      await quiet(100);
+      expect(sent).toContain('task.touched');
+      expect(sent).not.toContain('task.updated');
+    });
+  });
+
+  describe('the timer, across devices', () => {
+    const listen = async (token: string) => {
+      const { s } = await connect(token);
+      const heard: { workspaceId: string }[] = [];
+      s.on('timer', (e: { workspaceId: string }) => heard.push(e));
+      return heard;
+    };
+    const until = async (heard: unknown[], n: number) => { for (let i = 0; i < 80 && heard.length < n; i++) await quiet(25); };
+
+    it('reaches the person\'s other windows when it starts, switches and stops, and nobody else', async () => {
+      const a = await mk('Alpha');
+      const b = await mk('Beta');
+      const mine = await listen(alice.token);
+      const other = await listen(alice.token); // another editor, same person
+      const theirs = await listen(bob.token);
+      await http().post(api('/time/timer/start')).set(alice.auth).send({ taskRef: a.key }).expect(200);
+      await until(mine, 1);
+      await until(other, 1);
+      expect(mine.length).toBeGreaterThanOrEqual(1);
+      expect(other.length).toBeGreaterThanOrEqual(1);
+      expect(mine[0]).toEqual({ workspaceId: ws });
+      const before = mine.length;
+      await http().post(api('/time/timer/start')).set(alice.auth).send({ taskRef: b.key }).expect(200); // switch
+      await until(mine, before + 1);
+      expect(mine.length).toBeGreaterThan(before);
+      const afterSwitch = mine.length;
+      await http().post(api('/time/timer/stop')).set(alice.auth).expect(200);
+      await until(mine, afterSwitch + 1);
+      expect(mine.length).toBeGreaterThan(afterSwitch);
+      await quiet();
+      expect(theirs).toEqual([]);
+    });
+
+    it('is not sent to a token limited to another workspace', async () => {
+      const other = (await http().post('/api/v1/workspaces').set(alice.auth).send({ name: 'Other' }).expect(201)).body.id as string;
+      const bound = (await http().post('/api/v1/api-tokens').set(alice.auth).send({ name: 'bound', workspaceId: other }).expect(201)).body.token as string;
+      const heard = await listen(bound);
+      const a = await mk('Alpha');
+      await http().post(api('/time/timer/start')).set(alice.auth).send({ taskRef: a.key }).expect(200);
+      await quiet(400);
+      expect(heard).toEqual([]);
+    });
+
+    it('tells the other window even when a timer under a minute leaves no entry', async () => {
+      const a = await mk('Alpha');
+      await http().post(api('/time/timer/start')).set(alice.auth).send({ taskRef: a.key }).expect(200);
+      const heard = await listen(alice.token);
+      await http().post(api('/time/timer/stop')).set(alice.auth).expect(200);
+      await until(heard, 1);
+      expect(heard).toHaveLength(1);
     });
   });
 });

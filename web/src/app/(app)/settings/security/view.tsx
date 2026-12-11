@@ -113,7 +113,7 @@ function ApiTokens() {
   return (
     <Card>
       <h2 className="mb-1 font-medium">Personal API tokens</h2>
-      <p className="mb-4 text-sm text-muted-foreground">Use a token to sign in to the VS Code extension or to call the API (<a href={`${API_URL}/docs`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">API reference</a>).</p>
+      <p className="mb-4 text-sm text-muted-foreground">Use a token to sign in to the VS Code extension or to call the API (<a href={`${API_URL}/docs`} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">API reference</a>).</p>
       {error && <Alert>{error}</Alert>}
       {created && (
         <div className="mb-4">

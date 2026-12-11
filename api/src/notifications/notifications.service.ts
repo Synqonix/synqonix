@@ -5,6 +5,7 @@ import type { Membership, Notification, NotificationType } from '../generated/pr
 import { ChannelAccessService } from '../channels/channel-access.service.js';
 import { MailService } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { projectMemberRows } from '../projects/project-roles.js';
 import { ProjectAccessService } from '../projects/project-access.service.js';
 import type {
   ListNotificationsQueryDto, NotificationDto, NotificationListDto, PreferencesDto, UnreadCountDto, UpdatePreferencesDto,
@@ -67,7 +68,7 @@ export class NotificationsService {
     if (!projectId) return members.map((m) => m.userId);
     const project = await this.prisma.project.findFirst({ where: { id: projectId, workspaceId } });
     if (!project) return [];
-    const pms = await this.prisma.projectMember.findMany({ where: { projectId, userId: { in: ids } } });
+    const pms = await projectMemberRows(this.prisma, projectId, ids);
     return members.filter((m) => this.projects.canView(m, project, pms.find((p) => p.userId === m.userId) ?? null)).map((m) => m.userId);
   }
 
@@ -203,6 +204,8 @@ export class NotificationsService {
         AND: [
           await this.visibleWhere(userId, q.workspaceId), this.notSnoozed(now),
           q.unread ? { readAt: null } : {}, before ? { surfacedAt: { lt: before } } : {},
+          // Chosen projects, plus what belongs to no project and chat mentions (which can come from any channel).
+          q.projectIds?.length ? { OR: [{ projectId: null }, { projectId: { in: q.projectIds } }, { type: 'CHAT_MENTION' as const }] } : {},
         ],
       },
       orderBy: [{ surfacedAt: 'desc' }, { id: 'desc' }], take: limit + 1,

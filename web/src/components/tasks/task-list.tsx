@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Alert, Badge, Input, Select } from "@/components/ui/form";
-import { Avatar, LabelChip, PriorityLabel, StatusBadge, TypeIcon } from "@/components/tasks/badges";
+import { ChevronDown, MessageSquare, Plus } from "lucide-react";
+import { Kbd } from "@/components/ui/kbd";
+import { Alert, Badge, Select } from "@/components/ui/form";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Avatar, LabelChip, PriorityLabel, StatusBadge, TeamChip, TypeIcon } from "@/components/tasks/badges";
 import { useProjectOptional } from "@/components/workspace/project-context";
 import { useWorkspace } from "@/components/workspace/workspace-context";
 import { api, errorMessage, type Schemas } from "@/lib/api/client";
@@ -39,6 +43,8 @@ export function TaskList({ state, projectId, activeKey, onOpen, onLoaded }: {
   // Any filter change goes back to the first page.
   const filterKey = JSON.stringify([filterParams(state.filters), state.sort, state.order, projectId]);
   const [pageKey, setPageKey] = useState(filterKey);
+  const [groupBy, setGroupBy] = useState<"status" | "team" | "none">("status");
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   if (pageKey !== filterKey) {
     setPageKey(filterKey);
     setCursors([]);
@@ -93,17 +99,59 @@ export function TaskList({ state, projectId, activeKey, onOpen, onLoaded }: {
   const allOnPage = items.length > 0 && items.every((t) => selected.has(t.id));
   const cols = 2 + ["status", "priority", "assignees", "due"].filter((c) => !hidden.has(c)).length;
 
+  type Group = { id: string; status: (typeof statuses)[number] | null; team: { name: string } | null | "none"; rows: typeof items };
+  const teamIds = [...new Set(items.map((t) => t.team?.id).filter((id): id is string => !!id))];
+  const groups: Group[] = groupBy === "status" && statuses.length > 0
+    ? statuses.map((st) => ({ id: st.id, status: st, team: null, rows: items.filter((t) => t.status.id === st.id) })).filter((g) => g.rows.length > 0)
+    : groupBy === "team"
+    ? [
+      ...teamIds.map((id) => ({ id, status: null, team: items.find((t) => t.team?.id === id)!.team!, rows: items.filter((t) => t.team?.id === id) })),
+      ...(items.some((t) => !t.team) ? [{ id: "no-team", status: null, team: "none" as const, rows: items.filter((t) => !t.team) }] : []),
+    ].sort((a, b) => Number(a.team === "none") - Number(b.team === "none"))
+    : [{ id: "all", status: null, team: null, rows: items }];
+
+  const renderRow = (t: (typeof items)[number]) => (
+              <TR key={t.id} className={cn("cursor-pointer", activeKey === t.key && "bg-selected hover:bg-selected")} onClick={() => onOpen(t.key)}>
+                <TD className="w-10 pr-0" onClick={(e) => e.stopPropagation()}><Checkbox aria-label={`Select ${t.key}`} checked={selected.has(t.id)} onChange={() => toggle(t.id)} /></TD>
+                <TD className="max-w-md">
+                  <div className="flex items-center gap-2.5">
+                    <TypeIcon type={t.type} />
+                    <span className="font-mono text-xs text-text-subtle">{t.key}</span>
+                    <span className={cn("truncate font-medium", t.status.category === "DONE" && "font-normal text-text-subtle line-through")}>{t.title}</span>
+                    {t.archived && <Badge>archived</Badge>}
+                    {t.subtaskCount > 0 && <span className="font-mono text-xs text-text-subtle" title="Subtasks done">{t.subtaskDoneCount}/{t.subtaskCount}</span>}
+                    {t.commentCount > 0 && <span className="inline-flex items-center gap-1 text-xs text-text-subtle" title="Comments"><MessageSquare className="size-3.5" aria-hidden /><span className="sr-only">Comments: </span>{t.commentCount}</span>}
+                  </div>
+                  {!hidden.has("labels") && t.labels.length > 0 && <div className="mt-1.5 flex flex-wrap gap-1 pl-[26px]">{t.labels.map((l) => <LabelChip key={l.id} label={l} />)}</div>}
+                </TD>
+                {!hidden.has("status") && <TD><StatusBadge status={t.status} /></TD>}
+                {!hidden.has("priority") && <TD><PriorityLabel priority={t.priority} /></TD>}
+                {!hidden.has("assignees") && <TD><div className="flex items-center gap-2">{t.team && <TeamChip team={t.team} />}<span className="flex">{t.assignees.map((a, i) => <Avatar key={a.userId} name={a.name} className={i > 0 ? "-ml-1" : undefined} />)}</span></div></TD>}
+                {!hidden.has("due") && <TD className={cn("whitespace-nowrap text-xs tabular-nums", isOverdue(t.dueDate, t.status.category === "DONE") ? "font-medium text-danger-text" : "text-muted-foreground")}>{formatDate(t.dueDate)}</TD>}
+              </TR>
+  );
+
   return (
     <div className="grid gap-3">
       {projectId && project?.project.archived !== true && (
-        <form onSubmit={quickAdd} className="flex gap-2">
-          <Input ref={quick} name="title" placeholder="Add a task and press Enter  ( / to focus )" aria-label="Quick add task" maxLength={300} />
+        <form onSubmit={quickAdd} className="flex items-center gap-2 rounded-lg border border-dashed border-border-strong bg-surface px-3 transition-colors focus-within:border-focus focus-within:border-solid focus-within:ring-[3px] focus-within:ring-focus/25 hover:border-control">
+          <Plus className="size-4 shrink-0 text-text-subtle" aria-hidden />
+          <input ref={quick} name="title" placeholder="Add a task" aria-label="Quick add task" maxLength={300} autoComplete="off" className="h-9 min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-text-subtle" />
+          <span className="flex items-center gap-1 text-xs text-text-subtle"><Kbd>/</Kbd> to focus <Kbd>Enter</Kbd> to add</span>
         </form>
       )}
       {error && <Alert>{error}</Alert>}
 
+      <div className="flex items-center gap-2">
+        <Select chip={groupBy === "none" ? "neutral" : true} aria-label="Group by" value={groupBy} onChange={(e) => setGroupBy(e.target.value as typeof groupBy)}>
+          <option value="status">Group: Status</option>
+          <option value="team">Group: Team</option>
+          <option value="none">No grouping</option>
+        </Select>
+      </div>
+
       {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted px-3 py-2 text-sm" role="toolbar" aria-label="Bulk actions">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface-sunken px-3 py-2 text-sm" role="toolbar" aria-label="Bulk actions">
           <strong>{selected.size} selected</strong>
           {projectId && (
             <Select aria-label="Bulk status" value="" onChange={(e) => e.target.value && void bulk({ statusId: e.target.value })}>
@@ -125,44 +173,40 @@ export function TaskList({ state, projectId, activeKey, onOpen, onLoaded }: {
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-sm">
-          <thead className="bg-muted text-left text-xs text-muted-foreground">
+      <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+        <Table>
+          <THead>
             <tr>
-              <th className="w-8 px-3 py-2"><input type="checkbox" aria-label="Select all" checked={allOnPage} onChange={() => setSelected(allOnPage ? new Set() : new Set(items.map((t) => t.id)))} /></th>
-              <th className="px-2 py-2">Task</th>
-              {!hidden.has("status") && <th className="px-2 py-2">Status</th>}
-              {!hidden.has("priority") && <th className="px-2 py-2">Priority</th>}
-              {!hidden.has("assignees") && <th className="px-2 py-2">Assignees</th>}
-              {!hidden.has("due") && <th className="px-2 py-2">Due</th>}
+              <TH className="w-10 pr-0"><Checkbox aria-label="Select all" checked={allOnPage} onChange={() => setSelected(allOnPage ? new Set() : new Set(items.map((t) => t.id)))} /></TH>
+              <TH>Task</TH>
+              {!hidden.has("status") && <TH>Status</TH>}
+              {!hidden.has("priority") && <TH>Priority</TH>}
+              {!hidden.has("assignees") && <TH>Assignees</TH>}
+              {!hidden.has("due") && <TH>Due</TH>}
             </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {items.map((t) => (
-              <tr key={t.id} className={cn("cursor-pointer hover:bg-muted/60", activeKey === t.key && "bg-muted")} onClick={() => onOpen(t.key)}>
-                <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${t.key}`} checked={selected.has(t.id)} onChange={() => toggle(t.id)} /></td>
-                <td className="max-w-md px-2 py-2">
-                  <div className="flex items-center gap-2">
-                    <TypeIcon type={t.type} />
-                    <span className="font-mono text-xs text-muted-foreground">{t.key}</span>
-                    <span className={cn("truncate", t.status.category === "DONE" && "text-muted-foreground line-through")}>{t.title}</span>
-                    {t.archived && <Badge>archived</Badge>}
-                    {t.subtaskCount > 0 && <span className="text-xs text-muted-foreground">{t.subtaskDoneCount}/{t.subtaskCount}</span>}
-                    {t.commentCount > 0 && <span className="text-xs text-muted-foreground" title="Comments">💬{t.commentCount}</span>}
-                  </div>
-                  {!hidden.has("labels") && t.labels.length > 0 && <div className="mt-1 flex flex-wrap gap-1 pl-6">{t.labels.map((l) => <LabelChip key={l.id} label={l} />)}</div>}
-                </td>
-                {!hidden.has("status") && <td className="px-2 py-2"><StatusBadge status={t.status} /></td>}
-                {!hidden.has("priority") && <td className="px-2 py-2"><PriorityLabel priority={t.priority} /></td>}
-                {!hidden.has("assignees") && <td className="px-2 py-2"><div className="flex -space-x-1">{t.assignees.map((a) => <Avatar key={a.userId} name={a.name} />)}</div></td>}
-                {!hidden.has("due") && <td className={cn("px-2 py-2 text-xs", isOverdue(t.dueDate, t.status.category === "DONE") ? "text-red-600" : "text-muted-foreground")}>{formatDate(t.dueDate)}</td>}
-              </tr>
+          </THead>
+          <TBody>
+            {groups.map((g) => (
+              <Fragment key={g.id}>
+                {(g.status || g.team) && (
+                  <tr className="border-b border-border bg-surface-sunken/60">
+                    <td colSpan={cols} className="px-3 py-1.5">
+                      <button type="button" aria-expanded={!collapsed.has(g.id)} onClick={() => setCollapsed((c) => { const n = new Set(c); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n; })} className="flex items-center gap-2 rounded-md text-small hover:text-foreground">
+                        <ChevronDown aria-hidden className={cn("size-4 text-text-subtle transition-transform", collapsed.has(g.id) && "-rotate-90")} />
+                        {g.status ? <StatusBadge status={g.status} /> : g.team === "none" ? <span className="text-small text-muted-foreground">No team</span> : g.team ? <TeamChip team={g.team} className="max-w-48 text-small text-foreground" /> : null}
+                        <span className="font-mono text-xs text-text-subtle">{g.rows.length}</span>
+                      </button>
+                    </td>
+                  </tr>
+                )}
+                {!collapsed.has(g.id) && g.rows.map(renderRow)}
+              </Fragment>
             ))}
             {!tasks.loading && items.length === 0 && (
-              <tr><td colSpan={cols} className="px-3 py-8 text-center text-muted-foreground">No tasks match.</td></tr>
+              <tr><td colSpan={cols} className="px-4 py-10 text-center text-muted-foreground">No tasks match.</td></tr>
             )}
-          </tbody>
-        </table>
+          </TBody>
+        </Table>
       </div>
 
       <div className="flex items-center justify-between text-sm text-muted-foreground">

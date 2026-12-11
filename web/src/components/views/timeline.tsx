@@ -75,14 +75,14 @@ export function TimelineView({ state, projectId, activeKey, onOpen }: {
                 <span className={cn("truncate", t.status.category === "DONE" && "text-muted-foreground line-through")}>{t.title}</span>
               </button>
               <div className="relative h-8">
-                {todayPct >= 0 && todayPct <= 100 && <div className="absolute inset-y-0 w-px bg-red-500/60" style={{ left: `${todayPct}%` }} aria-hidden />}
+                {todayPct >= 0 && todayPct <= 100 && <div className="absolute inset-y-0 w-px bg-danger/60" style={{ left: `${todayPct}%` }} aria-hidden />}
                 <button
                   data-bar={t.key}
                   onClick={() => onOpen(t.key)}
                   title={`${t.key} ${t.title}`}
                   aria-label={`${t.key} bar`}
                   className={cn(
-                    "absolute top-1.5 h-5 min-w-1 border text-left text-[10px] leading-5 text-white",
+                    "absolute top-1.5 h-5 min-w-1 border text-left text-micro leading-5",
                     bar!.clippedStart ? "rounded-l-none" : "rounded-l",
                     bar!.clippedEnd ? "rounded-r-none" : "rounded-r",
                   )}

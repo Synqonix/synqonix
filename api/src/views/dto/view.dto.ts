@@ -6,7 +6,7 @@ import {
 import { StatusCategory, TaskPriority, TaskType, ViewLayout, ViewScope } from '../../generated/prisma/enums.js';
 
 export const SORT_FIELDS = ['createdAt', 'updatedAt', 'dueDate', 'startDate', 'priority', 'number', 'position', 'title'] as const;
-export const SWIMLANES = ['none', 'assignee', 'priority', 'epic'] as const;
+export const SWIMLANES = ['none', 'assignee', 'priority', 'epic', 'team'] as const;
 
 /** Task filters a view can store. `assignee` accepts `me`, `none` or a user id. */
 export class ViewFiltersDto {

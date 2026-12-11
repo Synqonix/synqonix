@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/ui/dialogs";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert, Card, Field, Select } from "@/components/ui/form";
@@ -34,7 +35,7 @@ export function ProjectGithub({ project }: { project: Project }) {
   }
 
   async function unlink(l: Linked) {
-    if (!confirm(`Unlink ${l.fullName}? Its branches, commits and pull requests are removed from tasks here.`)) return;
+    if (!(await confirmDialog(`Unlink ${l.fullName}? Its branches, commits and pull requests are removed from tasks here.`))) return;
     const { error } = await api.DELETE("/api/v1/workspaces/{workspaceId}/projects/{projectId}/github/repos/{linkId}", { params: { path: { ...path, linkId: l.id } } });
     setError(error ? errorMessage(error) : null);
     repos.reload();
@@ -65,7 +66,7 @@ export function ProjectGithub({ project }: { project: Project }) {
         {repos.data?.map((l) => (
           <section key={l.id} aria-label={`Repository ${l.fullName}`} className="grid gap-3 rounded-md border border-border p-4">
             <div className="flex items-center justify-between">
-              <a href={l.htmlUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-primary hover:underline">{l.fullName}</a>
+              <a href={l.htmlUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-link hover:underline">{l.fullName}</a>
               {project.canManage && <Button size="sm" variant="outline" onClick={() => void unlink(l)}>Unlink</Button>}
             </div>
             {check("Move tasks automatically when pull requests open or merge", l.autoTransition, (v) => void patch(l, { autoTransition: v }))}

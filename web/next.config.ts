@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   images: { unoptimized: true }, // logos are small static PNGs; no image optimizer needed at runtime
   devIndicators: false, // hides the dev-mode badge that otherwise overlays the top-left corner
+  async redirects() {
+    // Overview was folded into Home.
+    return [{ source: "/w/:workspaceId/overview", destination: "/w/:workspaceId", permanent: true }];
+  },
   async headers() {
     return [
       {

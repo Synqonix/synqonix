@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Archive, ChevronDown, Copy, FolderInput, LayoutTemplate, Link2, ListChecks, ListTree, Paperclip, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { onConfirm, promptDialog } from "@/components/ui/dialogs";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Alert, Badge, Input, Select } from "@/components/ui/form";
 import { MultiSelect } from "@/components/tasks/multi-select";
 import { TimeTracking } from "@/components/time/time-tracking";
@@ -20,10 +23,35 @@ import { cn } from "@/lib/utils";
 
 type UpdateBody = Schemas["UpdateTaskDto"];
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+/** Jump links to the sections below, like ClickUp's "Add subtask / Create checklist / Attach file" list. */
+function QuickActions({ epic }: { epic: boolean }) {
+  const go = (id: string) => () => {
+    const el = document.getElementById(id);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    // Land on the first control in that section (its "add" row).
+    window.setTimeout(() => el?.querySelector<HTMLElement>("input:not([type=file]), textarea, button:not([aria-expanded])")?.focus({ preventScroll: true }), 250);
+  };
+  const actions = [
+    { label: epic ? "Add issue" : "Add sub-task", icon: ListTree, id: epic ? "section-issues-in-this-epic" : "section-sub-tasks" },
+    { label: "Create checklist", icon: ListChecks, id: "section-checklists" },
+    { label: "Link a task", icon: Link2, id: "section-linked-tasks" },
+    { label: "Attach file", icon: Paperclip, id: "section-attachments" },
+  ];
   return (
-    <div className="grid grid-cols-[6.5rem_1fr] items-center gap-2 text-sm">
-      <span className="text-muted-foreground">{label}</span>
+    <div className="flex flex-wrap gap-1.5" aria-label="Quick actions" role="group">
+      {actions.map((a) => (
+        <button key={a.label} type="button" onClick={go(a.id)} className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2.5 text-small text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus">
+          <a.icon className="size-3.5" aria-hidden />{a.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Row({ label, children, full }: { label: string; children: React.ReactNode; full?: boolean }) {
+  return (
+    <div className={cn("grid min-h-9 grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-2", full && "xl:col-span-2")}>
+      <span className="text-small text-muted-foreground">{label}</span>
       <div className="min-w-0">{children}</div>
     </div>
   );
@@ -49,7 +77,6 @@ export function TaskDetailView({
   const task = taskQuery.data;
   const [version, setVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [menu, setMenu] = useState(false);
   const [moving, setMoving] = useState(false);
   // Title being edited; tied to the task it belongs to so navigating away discards it.
   const [titleDraft, setTitleDraft] = useState<{ ref: string; value: string } | null>(null);
@@ -59,6 +86,7 @@ export function TaskDetailView({
   const projectId = task?.projectId;
   const project = useQuery(["/api/v1/workspaces/{workspaceId}/projects/{projectId}", "components/tasks/task-detail:1", ws, projectId], async () => (projectId ? api.GET("/api/v1/workspaces/{workspaceId}/projects/{projectId}", { params: { path: { workspaceId: ws, projectId } } }) : { data: undefined }));
   const fields = useQuery(["/api/v1/workspaces/{workspaceId}/projects/{projectId}/custom-fields", "components/tasks/task-detail:2", ws, projectId], async () => (projectId ? api.GET("/api/v1/workspaces/{workspaceId}/projects/{projectId}/custom-fields", { params: { path: { workspaceId: ws, projectId } } }) : { data: undefined }));
+  const teams = useQuery(["/api/v1/workspaces/{workspaceId}/teams", "components/tasks/task-detail:4", ws], () => api.GET("/api/v1/workspaces/{workspaceId}/teams", { params: { path: { workspaceId: ws } } }));
   const allProjects = useQuery(["/api/v1/workspaces/{workspaceId}/projects", "components/tasks/task-detail:3", ws, moving], async () => (moving ? api.GET("/api/v1/workspaces/{workspaceId}/projects", { params: { path: { workspaceId: ws } } }) : { data: undefined }));
   const needsEpic = task && (task.type === "STORY" || task.type === "TASK" || task.type === "BUG");
   const epics = useQuery(["/api/v1/workspaces/{workspaceId}/tasks", "components/tasks/task-detail:4", ws, projectId, needsEpic], async () => (needsEpic && projectId ? api.GET("/api/v1/workspaces/{workspaceId}/tasks", { params: { path: { workspaceId: ws }, query: { projectId, type: "EPIC", limit: 100 } } }) : { data: undefined }));
@@ -110,7 +138,7 @@ export function TaskDetailView({
   const sectionProps = { task, reload, ws };
 
   return (
-    <div className={cn("grid gap-6", panel ? "p-4" : "")}>
+    <div className={cn("grid gap-6", panel ? "p-5" : "")}>
       <header className="grid gap-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -129,26 +157,25 @@ export function TaskDetailView({
               {task.isWatching ? "Watching" : "Watch"}
             </Button>
             {task.canEdit && (
-              <>
-                <Button size="sm" variant="outline" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>Actions ▾</Button>
-                {menu && (
-                  <div role="menu" className="absolute right-0 top-9 z-20 grid w-44 rounded-md border border-border bg-background p-1 text-sm shadow-lg">
-                    <button role="menuitem" className="rounded px-2 py-1.5 text-left hover:bg-muted" onClick={() => { setMenu(false); const name = window.prompt("Template name", task.title.slice(0, 80)); if (name?.trim()) void act(api.POST("/api/v1/workspaces/{workspaceId}/projects/{projectId}/templates/from-task/{taskRef}", { params: { path: { workspaceId: ws, projectId: task.projectId, taskRef: task.key } }, body: { name: name.trim() } })); }}>Save as template…</button>
-                    <button role="menuitem" className="rounded px-2 py-1.5 text-left hover:bg-muted" onClick={() => { setMenu(false); void act(api.POST("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/duplicate", { params: { path } }), () => { onChanged?.(); }); }}>Duplicate</button>
-                    {task.type !== "SUBTASK" && <button role="menuitem" className="rounded px-2 py-1.5 text-left hover:bg-muted" onClick={() => { setMenu(false); setMoving(true); }}>Move to project…</button>}
-                    <button role="menuitem" className="rounded px-2 py-1.5 text-left hover:bg-muted" onClick={() => { setMenu(false); void act(api.POST(task.archived ? "/api/v1/workspaces/{workspaceId}/tasks/{taskId}/restore" : "/api/v1/workspaces/{workspaceId}/tasks/{taskId}/archive", { params: { path } })); }}>{task.archived ? "Restore" : "Archive"}</button>
-                    <button role="menuitem" className="rounded px-2 py-1.5 text-left text-red-600 hover:bg-muted" onClick={() => { setMenu(false); if (confirm(`Delete ${task.key}? This cannot be undone.`)) void act(api.DELETE("/api/v1/workspaces/{workspaceId}/tasks/{taskId}", { params: { path } }), () => { onChanged?.(); onClose?.(); }); }}>Delete</button>
-                  </div>
-                )}
-              </>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild><Button size="sm" variant="secondary">Actions <ChevronDown aria-hidden /></Button></DropdownMenuTrigger>
+                <DropdownMenuContent className="w-52">
+                  <DropdownMenuItem icon={<LayoutTemplate />} onSelect={() => void promptDialog({ title: "Save as template", label: "Template name", defaultValue: task.title.slice(0, 80), confirmLabel: "Save template", maxLength: 80 }).then((name) => { if (name) void act(api.POST("/api/v1/workspaces/{workspaceId}/projects/{projectId}/templates/from-task/{taskRef}", { params: { path: { workspaceId: ws, projectId: task.projectId, taskRef: task.key } }, body: { name } })); })}>Save as template…</DropdownMenuItem>
+                  <DropdownMenuItem icon={<Copy />} onSelect={() => void act(api.POST("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/duplicate", { params: { path } }), () => { onChanged?.(); })}>Duplicate</DropdownMenuItem>
+                  {task.type !== "SUBTASK" && <DropdownMenuItem icon={<FolderInput />} onSelect={() => setMoving(true)}>Move to project…</DropdownMenuItem>}
+                  <DropdownMenuItem icon={<Archive />} onSelect={() => void act(api.POST(task.archived ? "/api/v1/workspaces/{workspaceId}/tasks/{taskId}/restore" : "/api/v1/workspaces/{workspaceId}/tasks/{taskId}/archive", { params: { path } }))}>{task.archived ? "Restore" : "Archive"}</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem danger icon={<Trash2 />} onSelect={() => onConfirm(`Delete ${task.key}? This cannot be undone.`, () => act(api.DELETE("/api/v1/workspaces/{workspaceId}/tasks/{taskId}", { params: { path } }), () => { onChanged?.(); onClose?.(); }))}>Delete</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
-            {onClose && <Button size="sm" variant="ghost" aria-label="Close" onClick={onClose}>✕</Button>}
+            {onClose && <Button size="icon-sm" variant="ghost" aria-label="Close" onClick={onClose}><X aria-hidden /></Button>}
           </div>
         </div>
         {task.canEdit ? (
           <input
             aria-label="Task title"
-            className={cn("w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 text-xl font-semibold tracking-tight hover:border-border focus:border-border focus:outline-none focus:ring-2 focus:ring-ring", done && "text-muted-foreground")}
+            className={cn("w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 font-heading text-2xl text-foreground placeholder:text-text-subtle font-semibold leading-8 tracking-tight transition-colors hover:border-border focus-visible:border-focus focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus/25", done && "text-text-subtle")}
             value={title ?? task.title}
             maxLength={300}
             onChange={(e) => setTitle(e.target.value)}
@@ -156,11 +183,11 @@ export function TaskDetailView({
             onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setTitle(null); e.currentTarget.blur(); } }}
           />
         ) : (
-          <h1 className="text-xl font-semibold tracking-tight">{task.title}</h1>
+          <h1 className="text-2xl font-semibold leading-8">{task.title}</h1>
         )}
         {error && <Alert>{error}</Alert>}
         {moving && (
-          <div className="flex items-center gap-2 rounded-md border border-border p-3 text-sm">
+          <div className="flex items-center gap-2 rounded-lg border border-border bg-surface p-3 text-sm">
             <span>Move {task.key} (and its sub-tasks) to</span>
             <Select aria-label="Destination project" defaultValue="" onChange={(e) => e.target.value && void moveTo(e.target.value)}>
               <option value="" disabled>Choose a project…</option>
@@ -171,47 +198,42 @@ export function TaskDetailView({
         )}
       </header>
 
-      <div className={cn("grid gap-6", panel ? "" : "lg:grid-cols-[1fr_20rem]")}>
+      <div className="grid gap-6 xl:grid-cols-2">
         <div className="grid min-w-0 content-start gap-6">
-          <Description {...sectionProps} />
-          <AcceptanceCriteria {...sectionProps} definitionOfDone={project.data?.definitionOfDone} />
-          <Subtasks {...sectionProps} />
-          <Checklists {...sectionProps} />
-          <Relations {...sectionProps} />
-          <Attachments {...sectionProps} />
-          <TimeTracking taskId={task.id} taskKey={task.key} ws={ws} canEdit={task.canEdit} estimate={task.timeEstimateMinutes} onChanged={reload} />
-          <Development taskId={task.id} ws={ws} canEdit={task.canEdit} version={version} />
-          <Discussions task={task} ws={ws} />
-          <Timeline task={task} ws={ws} canManage={canManage} version={version} />
-        </div>
-
-        <aside className={cn("grid content-start gap-3 rounded-lg border border-border p-4", panel && "order-first")}>
+        <aside className={cn("grid grid-cols-1 content-start gap-x-8 gap-y-0.5 pb-1 xl:grid-cols-2 [&_input:not([type=checkbox])]:h-8 [&_input:not([type=checkbox])]:border-transparent [&_input:not([type=checkbox])]:px-2 [&_input:not([type=checkbox])]:text-small [&_input:not([type=checkbox])]:hover:border-transparent [&_input:not([type=checkbox])]:hover:bg-surface-hover [&_input:not([type=checkbox])]:focus-visible:border-focus")}>
           <Row label="Status">
-            <Select aria-label="Status" value={task.status.id} disabled={!task.canEdit} onChange={(e) => void update({ statusId: e.target.value })} className="w-full">
-              {statuses.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            <Select quiet aria-label="Status" value={task.status.id} disabled={!task.canEdit} onChange={(e) => void update({ statusId: e.target.value })} className="w-full">
+              {statuses.map((s) => <option key={s.id} value={s.id} data-dot={s.color}>{s.name}</option>)}
             </Select>
           </Row>
           <Row label="Type">
-            <Select aria-label="Type" value={task.type} disabled={!task.canEdit} onChange={(e) => void update({ type: e.target.value as TaskType })} className="w-full">
+            <Select quiet aria-label="Type" value={task.type} disabled={!task.canEdit} onChange={(e) => void update({ type: e.target.value as TaskType })} className="w-full">
               {TASK_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
             </Select>
           </Row>
           <Row label="Priority">
-            <Select aria-label="Priority" value={task.priority} disabled={!task.canEdit} onChange={(e) => void update({ priority: e.target.value as TaskPriority })} className="w-full">
+            <Select quiet aria-label="Priority" value={task.priority} disabled={!task.canEdit} onChange={(e) => void update({ priority: e.target.value as TaskPriority })} className="w-full">
               {PRIORITIES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
             </Select>
           </Row>
-          <Row label="Assignees">
-            <MultiSelect
+          <Row full label="Assignees">
+            <MultiSelect quiet
               placeholder="Unassigned" disabled={!task.canEdit}
               options={members.map((m) => ({ id: m.userId, label: m.name }))}
               value={task.assignees.map((a) => a.userId)}
               onChange={(ids) => void update({ assigneeIds: ids })}
             />
           </Row>
-          <Row label="Labels">
+          <Row full label="Team">
+            <Select quiet aria-label="Team" value={task.team?.id ?? ""} disabled={!task.canEdit} onChange={(e) => void update({ teamId: e.target.value || null })} className="w-full">
+              <option value="">No team</option>
+              {task.team && !teams.data?.some((t) => t.id === task.team?.id) && <option value={task.team.id}>{task.team.name}</option>}
+              {teams.data?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </Select>
+          </Row>
+          <Row full label="Labels">
             {task.canEdit ? (
-              <MultiSelect
+              <MultiSelect quiet
                 placeholder="No labels"
                 options={labels.map((l) => ({ id: l.id, label: l.name }))}
                 value={task.labels.map((l) => l.id)}
@@ -222,8 +244,8 @@ export function TaskDetailView({
             )}
           </Row>
           {needsEpic && (
-            <Row label="Epic">
-              <Select aria-label="Epic" value={task.parentId ?? ""} disabled={!task.canEdit} className="w-full"
+            <Row full label="Epic">
+              <Select quiet aria-label="Epic" value={task.parentId ?? ""} disabled={!task.canEdit} className="w-full"
                 onChange={(e) => void update({ parentId: e.target.value || null })}>
                 <option value="">None</option>
                 {epics.data?.items.map((e) => <option key={e.id} value={e.id}>{e.key} — {e.title}</option>)}
@@ -232,7 +254,7 @@ export function TaskDetailView({
           )}
           <Row label={UNIT_LABEL[project.data?.estimationUnit ?? "POINTS"]}>
             {project.data?.estimationUnit === "TSHIRT" ? (
-              <Select aria-label="Estimate" className="w-full" disabled={!task.canEdit} value={task.estimate ?? ""}
+              <Select quiet aria-label="Estimate" className="w-full" disabled={!task.canEdit} value={task.estimate ?? ""}
                 onChange={(e) => void update({ estimate: e.target.value === "" ? null : Number(e.target.value) })}>
                 <option value="">—</option>
                 {TSHIRT_SIZES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
@@ -247,8 +269,8 @@ export function TaskDetailView({
             )}
           </Row>
           {scrum && task.type !== "EPIC" && (
-            <Row label="Sprint">
-              <Select aria-label="Sprint" className="w-full" disabled={!task.canEdit || task.sprint?.state === "COMPLETED"} value={task.sprint?.id ?? ""}
+            <Row full label="Sprint">
+              <Select quiet aria-label="Sprint" className="w-full" disabled={!task.canEdit || task.sprint?.state === "COMPLETED"} value={task.sprint?.id ?? ""}
                 onChange={(e) => void update({ sprintId: e.target.value || null })}>
                 <option value="">Backlog</option>
                 {sprints.data?.filter((sp) => sp.state !== "COMPLETED" || sp.id === task.sprint?.id).map((sp) => (
@@ -258,13 +280,13 @@ export function TaskDetailView({
             </Row>
           )}
           <Row label="Release">
-            <Select aria-label="Release" className="w-full" disabled={!task.canEdit} value={task.release?.id ?? ""} onChange={(e) => void update({ releaseId: e.target.value || null })}>
+            <Select quiet aria-label="Release" className="w-full" disabled={!task.canEdit} value={task.release?.id ?? ""} onChange={(e) => void update({ releaseId: e.target.value || null })}>
               <option value="">None</option>
               {releases.data?.filter((r) => r.status !== "ARCHIVED" || r.id === task.release?.id).map((r) => <option key={r.id} value={r.id}>{r.name}{r.status === "RELEASED" ? " (released)" : ""}</option>)}
             </Select>
           </Row>
           <Row label="Milestone">
-            <Select aria-label="Milestone" className="w-full" disabled={!task.canEdit} value={task.milestone?.id ?? ""} onChange={(e) => void update({ milestoneId: e.target.value || null })}>
+            <Select quiet aria-label="Milestone" className="w-full" disabled={!task.canEdit} value={task.milestone?.id ?? ""} onChange={(e) => void update({ milestoneId: e.target.value || null })}>
               <option value="">None</option>
               {milestones.data?.map((x) => <option key={x.id} value={x.id}>{x.name}{x.closedAt ? " (closed)" : ""}</option>)}
             </Select>
@@ -277,12 +299,12 @@ export function TaskDetailView({
             <div className="flex items-center gap-2">
               <Input aria-label="Due date" type="date" disabled={!task.canEdit} defaultValue={toDateInput(task.dueDate)} key={`due-${task.dueDate}`}
                 onChange={(e) => void update({ dueDate: e.target.value ? e.target.value : null })} />
-              {isOverdue(task.dueDate, done) && <Badge className="border-red-500/40 text-red-600">overdue</Badge>}
+              {isOverdue(task.dueDate, done) && <Badge tone="danger">overdue</Badge>}
             </div>
           </Row>
 
           {(fields.data?.length ?? 0) > 0 && (
-            <div className="mt-2 grid gap-3 border-t border-border pt-3">
+            <div className="mt-1 grid gap-x-8 gap-y-0.5 pt-1 xl:col-span-2 xl:grid-cols-2">
               {fields.data?.map((f) => (
                 <CustomFieldRow key={f.id} field={f} value={(task.customFields.find((v) => v.fieldId === f.id)?.value ?? null) as string | number | boolean | null} disabled={!task.canEdit}
                   onChange={(value) => void update({ customFields: { [f.id]: value } })} />
@@ -290,13 +312,30 @@ export function TaskDetailView({
             </div>
           )}
 
-          <div className="mt-2 grid gap-1 border-t border-border pt-3 text-xs text-muted-foreground">
+          <div className="col-span-2 mt-1 grid gap-1 border-t border-border pt-3 text-xs text-muted-foreground">
             <span>Created {formatDate(task.createdAt)} by {members.find((m) => m.userId === task.reporterId)?.name ?? "someone"}</span>
             <span>Updated {formatDate(task.updatedAt)}</span>
             {task.completedAt && <span>Completed {formatDate(task.completedAt)}</span>}
             {task.watchers.length > 0 && <span>Watching: {task.watchers.map((w) => w.name).join(", ")}</span>}
           </div>
         </aside>
+          <Description {...sectionProps} />
+          {task.canEdit && <QuickActions epic={task.type === "EPIC"} />}
+          <AcceptanceCriteria {...sectionProps} definitionOfDone={project.data?.definitionOfDone} />
+          <Subtasks {...sectionProps} />
+          <Checklists {...sectionProps} />
+          <Relations {...sectionProps} />
+          <Attachments {...sectionProps} />
+          <TimeTracking taskId={task.id} taskKey={task.key} ws={ws} canEdit={task.canEdit} estimate={task.timeEstimateMinutes} onChanged={reload} />
+          <Development taskId={task.id} ws={ws} canEdit={task.canEdit} version={version} />
+        </div>
+
+        {/* Comments and activity sit in their own pane, as in ClickUp. */}
+        <div className="grid min-w-0 content-start gap-6 xl:border-l xl:border-border xl:pl-6">
+          <Discussions task={task} ws={ws} />
+          <Timeline task={task} ws={ws} canManage={canManage} version={version} />
+        </div>
+
       </div>
     </div>
   );

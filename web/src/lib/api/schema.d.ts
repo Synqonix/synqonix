@@ -329,6 +329,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/extension/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ExtensionAuthController_exchange_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/api-tokens": {
         parameters: {
             query?: never;
@@ -340,6 +356,40 @@ export interface paths {
         put?: never;
         post: operations["ApiTokensController_create_v1"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/api-tokens/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The web app asks for a one-time code for an editor that is signing in (see `POST /auth/extension/exchange`). */
+        post: operations["ApiTokensController_handoff_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/api-tokens/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revokes the API token making the request, so an editor can sign itself out. Declared before `:id`. */
+        delete: operations["ApiTokensController_revokeCurrent_v1"];
         options?: never;
         head?: never;
         patch?: never;
@@ -710,6 +760,38 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["ProjectsController_removeMember_v1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspaceId}/projects/{projectId}/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProjectsController_teams_v1"];
+        put: operations["ProjectsController_setTeam_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspaceId}/projects/{projectId}/teams/{teamId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["ProjectsController_removeTeam_v1"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2054,6 +2136,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspaceId}/tasks/{taskId}/github/branches/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Links a branch that already exists (for example a local one) to the task, without creating it on GitHub. */
+        post: operations["GithubTaskController_linkBranch_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications": {
         parameters: {
             query?: never;
@@ -2757,6 +2856,28 @@ export interface components {
             /** @description Code from the authenticator app, or a recovery code. */
             code: string;
         };
+        ExchangeExtensionCodeDto: {
+            code: string;
+            /** @description The secret whose hash was sent as `challenge`. */
+            verifier: string;
+        };
+        CreatedApiTokenDto: {
+            /** @description The full token. Shown once. */
+            token: string;
+            id: string;
+            name: string;
+            /** @description First characters of the token, to help identify it. */
+            prefix: string;
+            /** Format: date-time */
+            lastUsedAt: string | null;
+            /** Format: date-time */
+            expiresAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            scopes: ("write" | "read")[];
+            /** @description The workspace the token is limited to, if any. */
+            workspaceId: string | null;
+        };
         ApiTokenDto: {
             id: string;
             name: string;
@@ -2780,22 +2901,17 @@ export interface components {
             /** @description Limit the token to one workspace you belong to. */
             workspaceId?: string;
         };
-        CreatedApiTokenDto: {
-            id: string;
-            name: string;
-            /** @description First characters of the token, to help identify it. */
-            prefix: string;
+        CreateExtensionHandoffDto: {
+            /** @description sha256 (hex) of a random secret the editor keeps; it must send the secret itself to exchange the code. */
+            challenge: string;
+            /** @description Label for the token the editor will receive, such as "VS Code (laptop)". */
+            name?: string;
+        };
+        ExtensionHandoffDto: {
+            /** @description Give this to the editor (in the link back to it). It works once and expires quickly. */
+            code: string;
             /** Format: date-time */
-            lastUsedAt: string | null;
-            /** Format: date-time */
-            expiresAt: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            scopes: ("write" | "read")[];
-            /** @description The workspace the token is limited to, if any. */
-            workspaceId: string | null;
-            /** @description The full token. Shown once. */
-            token: string;
+            expiresAt: string;
         };
         UpdateProfileDto: {
             name: string;
@@ -3007,6 +3123,19 @@ export interface components {
             /** @enum {string} */
             role: "ADMIN" | "MEMBER" | "VIEWER";
         };
+        ProjectTeamDto: {
+            teamId: string;
+            name: string;
+            memberCount: number;
+            /** @enum {string} */
+            role: "ADMIN" | "MEMBER" | "VIEWER";
+        };
+        SetProjectTeamDto: {
+            /** Format: uuid */
+            teamId: string;
+            /** @enum {string} */
+            role: "ADMIN" | "MEMBER" | "VIEWER";
+        };
         CreateStatusDto: {
             name: string;
             /** @enum {string} */
@@ -3072,7 +3201,7 @@ export interface components {
             /** @enum {string} */
             order?: "asc" | "desc";
             /** @enum {string} */
-            swimlane?: "none" | "assignee" | "priority" | "epic";
+            swimlane?: "none" | "assignee" | "priority" | "epic" | "team";
             display?: components["schemas"]["ViewDisplayDto"];
         };
         ViewDto: {
@@ -3121,6 +3250,8 @@ export interface components {
             /** @enum {string} */
             priority?: "URGENT" | "HIGH" | "MEDIUM" | "LOW" | "NONE";
             assigneeIds?: string[];
+            /** @description Assigns the task to a team of this workspace, besides any individual assignees. */
+            teamId?: string;
             labelIds?: string[];
             estimate?: number;
             /** @description Planned effort in minutes. */
@@ -3159,6 +3290,10 @@ export interface components {
             userId: string;
             name: string;
         };
+        NamedRefDto: {
+            id: string;
+            name: string;
+        };
         TaskLabelDto: {
             id: string;
             name: string;
@@ -3169,10 +3304,6 @@ export interface components {
             name: string;
             /** @enum {string} */
             state: "PLANNED" | "ACTIVE" | "COMPLETED";
-        };
-        NamedRefDto: {
-            id: string;
-            name: string;
         };
         TaskDto: {
             id: string;
@@ -3188,6 +3319,8 @@ export interface components {
             /** @enum {string} */
             priority: "URGENT" | "HIGH" | "MEDIUM" | "LOW" | "NONE";
             assignees: components["schemas"]["TaskUserDto"][];
+            /** @description The team the task is assigned to, if any. */
+            team: components["schemas"]["NamedRefDto"] | null;
             labels: components["schemas"]["TaskLabelDto"][];
             reporterId: string | null;
             sprint: components["schemas"]["SprintRefDto"] | null;
@@ -3276,6 +3409,8 @@ export interface components {
             /** @enum {string} */
             priority: "URGENT" | "HIGH" | "MEDIUM" | "LOW" | "NONE";
             assignees: components["schemas"]["TaskUserDto"][];
+            /** @description The team the task is assigned to, if any. */
+            team: components["schemas"]["NamedRefDto"] | null;
             labels: components["schemas"]["TaskLabelDto"][];
             reporterId: string | null;
             sprint: components["schemas"]["SprintRefDto"] | null;
@@ -3368,6 +3503,8 @@ export interface components {
             priority?: "URGENT" | "HIGH" | "MEDIUM" | "LOW" | "NONE";
             /** @description Replaces the assignee list. */
             assigneeIds?: string[];
+            /** @description Assigns the task to a team; `null` clears it. */
+            teamId?: string | null;
             /** @description Replaces the label list. */
             labelIds?: string[];
             estimate?: number | null;
@@ -4041,6 +4178,11 @@ export interface components {
             /** @description Branch to start from; defaults to the repository's default branch. */
             from?: string;
         };
+        LinkBranchDto: {
+            repoId: string;
+            /** @description An existing branch of that repository (it may not be pushed yet). */
+            name: string;
+        };
         NotificationDto: {
             id: string;
             /** @enum {string} */
@@ -4231,9 +4373,18 @@ export interface components {
             overdueTasks: number;
             doneLast30Days: number;
         };
+        TeamWorkloadRowDto: {
+            teamId: string;
+            name: string;
+            openTasks: number;
+            openPoints: number;
+            overdueTasks: number;
+            doneLast30Days: number;
+        };
         WorkspaceOverviewDto: {
             projects: components["schemas"]["ProjectOverviewDto"][];
             workload: components["schemas"]["WorkloadRowDto"][];
+            teamWorkload: components["schemas"]["TeamWorkloadRowDto"][];
             totalOpen: number;
             totalOverdue: number;
         };
@@ -4271,6 +4422,8 @@ export interface components {
         };
         WorkloadDto: {
             rows: components["schemas"]["WorkloadRowDto"][];
+            /** @description Tasks assigned to a team as a whole. */
+            teams: components["schemas"]["TeamWorkloadRowDto"][];
         };
         OverdueTaskDto: {
             id: string;
@@ -4981,6 +5134,29 @@ export interface operations {
             };
         };
     };
+    ExtensionAuthController_exchange_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExchangeExtensionCodeDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedApiTokenDto"];
+                };
+            };
+        };
+    };
     ApiTokensController_list_v1: {
         parameters: {
             query?: never;
@@ -5020,6 +5196,46 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CreatedApiTokenDto"];
                 };
+            };
+        };
+    };
+    ApiTokensController_handoff_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExtensionHandoffDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionHandoffDto"];
+                };
+            };
+        };
+    };
+    ApiTokensController_revokeCurrent_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -5843,6 +6059,75 @@ export interface operations {
             };
         };
     };
+    ProjectsController_teams_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectTeamDto"][];
+                };
+            };
+        };
+    };
+    ProjectsController_setTeam_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetProjectTeamDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectTeamDto"][];
+                };
+            };
+        };
+    };
+    ProjectsController_removeTeam_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                teamId: string;
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ProjectsController_statuses_v1: {
         parameters: {
             query?: never;
@@ -6211,12 +6496,19 @@ export interface operations {
         parameters: {
             query?: {
                 projectId?: string;
+                /**
+                 * @description Several projects at once, comma separated (at most 20). Projects the caller cannot see are left
+                 *     out instead of failing the request. Cannot be combined with `projectId`.
+                 */
+                projectIds?: string[];
                 statusId?: string;
                 statusCategory?: "TODO" | "IN_PROGRESS" | "DONE";
                 type?: "STORY" | "BUG" | "TASK" | "EPIC" | "SUBTASK";
                 priority?: "URGENT" | "HIGH" | "MEDIUM" | "LOW" | "NONE";
                 /** @description `me`, `none` (unassigned) or a user id. */
                 assignee?: string;
+                /** @description `none` or a team id: tasks assigned to that team. */
+                teamId?: string;
                 reporter?: string;
                 labelId?: string;
                 /** @description `none` for top-level tasks, or a parent task id. */
@@ -6269,6 +6561,8 @@ export interface operations {
                 priority?: "URGENT" | "HIGH" | "MEDIUM" | "LOW" | "NONE";
                 /** @description `me`, `none` (unassigned) or a user id. */
                 assignee?: string;
+                /** @description `none` or a team id: tasks assigned to that team. */
+                teamId?: string;
                 reporter?: string;
                 labelId?: string;
                 /** @description `none` for top-level tasks, or a parent task id. */
@@ -6313,6 +6607,8 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Only tasks of these projects, comma separated (at most 20). Projects the caller cannot see are left out. */
+                projectIds?: string[];
             };
             header?: never;
             path: {
@@ -7392,10 +7688,17 @@ export interface operations {
     AgileController_backlog_v1: {
         parameters: {
             query?: {
+                /**
+                 * @description Several projects at once, comma separated (at most 20). Projects the caller cannot see are left
+                 *     out instead of failing the request. Cannot be combined with `projectId`.
+                 */
+                projectIds?: string[];
                 type?: "STORY" | "BUG" | "TASK" | "EPIC" | "SUBTASK";
                 priority?: "URGENT" | "HIGH" | "MEDIUM" | "LOW" | "NONE";
                 /** @description `me`, `none` (unassigned) or a user id. */
                 assignee?: string;
+                /** @description `none` or a team id: tasks assigned to that team. */
+                teamId?: string;
                 reporter?: string;
                 labelId?: string;
                 /** @description `none` for top-level tasks, or a parent task id. */
@@ -8676,10 +8979,41 @@ export interface operations {
             };
         };
     };
+    GithubTaskController_linkBranch_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+                workspaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkBranchDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskGithubDto"];
+                };
+            };
+        };
+    };
     NotificationsController_list_v1: {
         parameters: {
             query?: {
                 workspaceId?: string;
+                /**
+                 * @description Only notifications of these projects (comma separated, at most 20). Notifications that belong to no
+                 *     project (such as direct messages) and chat mentions are always included.
+                 */
+                projectIds?: string[];
                 /** @description Only unread ones. */
                 unread?: boolean;
                 limit?: number;

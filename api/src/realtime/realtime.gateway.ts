@@ -19,11 +19,11 @@ import { runAt } from '../common/long-timeout.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProjectAccessService } from '../projects/project-access.service.js';
 import {
-  TaskEvents, type TaskEventBase, type TaskMovedEvent, type TaskRankedEvent,
+  TaskEvents, TimeEvents, type TaskEventBase, type TaskMovedEvent, type TaskRankedEvent,
 } from '../tasks/events.js';
 
 export type RealtimeTaskEvent = {
-  type: 'created' | 'updated' | 'deleted' | 'ranked' | 'moved_out' | 'commented';
+  type: 'created' | 'updated' | 'deleted' | 'ranked' | 'moved_out' | 'commented' | 'touched';
   taskId: string;
   taskKey: string;
   projectId: string;
@@ -302,6 +302,14 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
   @OnEvent(TaskEvents.updated) onUpdated(e: TaskEventBase & { fields: string[] }) { this.publish(e.projectId, e, 'updated', { fields: e.fields }); }
   @OnEvent(TaskEvents.deleted) onDeleted(e: TaskEventBase) { this.publish(e.projectId, e, 'deleted'); }
   @OnEvent(TaskEvents.commented) onCommented(e: TaskEventBase) { this.publish(e.projectId, e, 'commented'); }
+  @OnEvent(TaskEvents.touched) onTouched(e: TaskEventBase & { fields: string[] }) { this.publish(e.projectId, e, 'touched', { fields: e.fields }); }
+
+  /** The person's timer or time entries changed: tell their other windows and devices (identifiers only). */
+  @OnEvent(TimeEvents.changed)
+  async onTimeChanged(e: { userId: string; workspaceId: string }) {
+    // A token limited to one workspace must not learn about activity in another.
+    for (const s of await this.userSockets(e.userId)) if (this.inScope(s, e.workspaceId)) s.emit('timer', { workspaceId: e.workspaceId });
+  }
   @OnEvent(TaskEvents.ranked) onRanked(e: TaskRankedEvent) { this.publish(e.projectId, e, 'ranked', { statusId: e.statusId }); }
   @OnEvent(TaskEvents.moved) onMoved(e: TaskMovedEvent) {
     // The destination already hears about it through `updated`; tell the old project it left.

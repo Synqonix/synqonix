@@ -11,7 +11,7 @@ import { ActivityService } from '../tasks/activity.service.js';
 import { TaskAccessService } from '../tasks/task-access.service.js';
 import { taskKey } from '../tasks/task-ref.js';
 import type {
-  AvailableRepoDto, ContributorDto, CreateBranchDto, GithubInstallUrlDto, GithubStatusDto, LinkedRepoDto, TaskGithubDto,
+  AvailableRepoDto, ContributorDto, CreateBranchDto, GithubInstallUrlDto, GithubStatusDto, LinkBranchDto, LinkedRepoDto, TaskGithubDto,
   UpdateLinkedRepoDto,
 } from './dto/github.dto.js';
 import { GithubClient } from './github.client.js';
@@ -264,6 +264,26 @@ export class GithubService {
     await this.prisma.$transaction(async (tx) => {
       const branch = await tx.githubBranch.upsert({
         where: { repoId_name: { repoId: repo.id, name } }, create: { repoId: repo.id, name, headSha: result.sha }, update: { headSha: result.sha, deletedAt: null },
+      });
+      const created = await tx.taskGithubLink.createMany({ data: [{ taskId: task.id, branchId: branch.id }], skipDuplicates: true });
+      if (created.count > 0) await this.activity.record(tx, task.id, m.userId, [{ type: 'github_branch', to: `${repo.fullName}:${name}` }]);
+    });
+    return this.forTask(m, ref);
+  }
+
+  /**
+   * Links an existing branch to the task. GitHub is not contacted: the branch may only exist on the
+   * developer's machine so far. The push webhook fills in its head commit later.
+   */
+  async linkBranch(m: Membership, ref: string, dto: LinkBranchDto): Promise<TaskGithubDto> {
+    const { task, project } = await this.taskAccess.load(m, ref, { write: true });
+    const repo = await this.prisma.linkedRepository.findFirst({ where: { id: dto.repoId, projectId: project.id } });
+    if (!repo) throw new NotFoundException('Repository not linked to this project');
+    const name = dto.name.trim();
+    if (!isValidBranchName(name)) throw new BadRequestException('That is not a valid branch name');
+    await this.prisma.$transaction(async (tx) => {
+      const branch = await tx.githubBranch.upsert({
+        where: { repoId_name: { repoId: repo.id, name } }, create: { repoId: repo.id, name }, update: { deletedAt: null },
       });
       const created = await tx.taskGithubLink.createMany({ data: [{ taskId: task.id, branchId: branch.id }], skipDuplicates: true });
       if (created.count > 0) await this.activity.record(tx, task.id, m.userId, [{ type: 'github_branch', to: `${repo.fullName}:${name}` }]);

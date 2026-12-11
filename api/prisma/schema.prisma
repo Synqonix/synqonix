@@ -18,10 +18,14 @@ model User {
   name            String
   passwordHash    String
   emailVerifiedAt DateTime?
-  /** TOTP secret, encrypted with ENCRYPTION_KEY; set during setup, active once totpEnabledAt is set. */
+  /**
+   * TOTP secret, encrypted with ENCRYPTION_KEY; set during setup, active once totpEnabledAt is set.
+   */
   totpSecret      String?
   totpEnabledAt   DateTime?
-  /** Last accepted TOTP time step, so a code cannot be replayed. */
+  /**
+   * Last accepted TOTP time step, so a code cannot be replayed.
+   */
   totpLastStep    Int?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -30,6 +34,7 @@ model User {
   recoveryCodes          RecoveryCode[]
   emailTokens            EmailToken[]
   apiTokens              ApiToken[]
+  extensionHandoffs      ExtensionHandoff[]
   memberships            Membership[]
   teamMembers            TeamMember[]
   projectMembers         ProjectMember[]
@@ -42,6 +47,7 @@ model User {
   notificationPreference NotificationPreference?
   notificationMutes      NotificationMute[]
   timeEntries            TimeEntry[]
+
   // Trigram index for fuzzy search (pg_trgm, created in the notifications_search migration).
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "User_name_trgm_idx")
 }
@@ -52,7 +58,9 @@ model Session {
   userId     String
   userAgent  String?
   ip         String?
-  /** Random id of the browser/device (httpOnly cookie), to recognise sign-ins from new devices. */
+  /**
+   * Random id of the browser/device (httpOnly cookie), to recognise sign-ins from new devices.
+   */
   deviceId   String?
   createdAt  DateTime  @default(now())
   lastUsedAt DateTime  @default(now())
@@ -65,7 +73,9 @@ model Session {
   @@index([userId, deviceId])
 }
 
-/** One-time codes that replace a TOTP code when the authenticator is lost. Stored hashed. */
+/**
+ * One-time codes that replace a TOTP code when the authenticator is lost. Stored hashed.
+ */
 model RecoveryCode {
   id       String    @id @default(uuid(7))
   userId   String
@@ -107,13 +117,15 @@ enum EmailTokenType {
 }
 
 model EmailToken {
-  id        String         @id @default(uuid(7))
-  userId    String
-  type      EmailTokenType
-  tokenHash String         @unique
-  expiresAt DateTime
-  usedAt    DateTime?
-  /** Registration only: the password and name chosen in this registration, applied when the link is used. */
+  id                  String         @id @default(uuid(7))
+  userId              String
+  type                EmailTokenType
+  tokenHash           String         @unique
+  expiresAt           DateTime
+  usedAt              DateTime?
+  /**
+   * Registration only: the password and name chosen in this registration, applied when the link is used.
+   */
   pendingPasswordHash String?
   pendingName         String?
   /**
@@ -121,7 +133,7 @@ model EmailToken {
    * only applies when the link is opened there; anywhere else the clicker chooses a password.
    */
   pendingNonceHash    String?
-  createdAt DateTime       @default(now())
+  createdAt           DateTime       @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -130,24 +142,56 @@ model EmailToken {
 
 /// Personal access token, e.g. for the VS Code extension. Only the hash is stored.
 model ApiToken {
-  id         String    @id @default(uuid(7))
-  userId     String
-  name       String
-  tokenHash  String    @unique
-  prefix     String
-  lastUsedAt DateTime?
-  expiresAt  DateTime?
-  revokedAt  DateTime?
-  createdAt  DateTime  @default(now())
-  /** `read` (GET only) and/or `write`. Tokens created before scopes existed have both. */
+  id          String    @id @default(uuid(7))
+  userId      String
+  name        String
+  tokenHash   String    @unique
+  prefix      String
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  /**
+   * `read` (GET only) and/or `write`. Tokens created before scopes existed have both.
+   */
   scopes      String[]  @default(["read", "write"])
-  /** When set, the token only works in this workspace. */
+  /**
+   * When set, the token only works in this workspace.
+   */
   workspaceId String?
 
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/**
+ * Signs an editor in without putting a token in a link. The web app creates one after the user
+ * approves; the editor, which kept a secret only it knows, exchanges the code for an API token.
+ */
+model ExtensionHandoff {
+  id        String    @id @default(uuid(7))
+  userId    String
+  /**
+   * Label of the token that will be created.
+   */
+  name      String
+  /**
+   * Hash of the one-time code, which is only ever shown to the browser.
+   */
+  codeHash  String    @unique
+  /**
+   * sha256 (hex) of the secret the editor keeps until it exchanges the code.
+   */
+  challenge String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
 }
 
 // ---------- Phase 2: workspaces, teams, projects ----------
@@ -245,8 +289,12 @@ model Team {
   description String?
   createdAt   DateTime @default(now())
 
-  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   members   TeamMember[]
+  /// Projects this team has been given access to.
+  projects  ProjectTeam[]
+  /// Tasks assigned to the team as a whole.
+  tasks     Task[]
 
   @@unique([workspaceId, name])
 }
@@ -260,6 +308,20 @@ model TeamMember {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([teamId, userId])
+}
+
+/// A team that has been given a role in a project, so people get access by being in the team.
+model ProjectTeam {
+  projectId String
+  teamId    String
+  role      ProjectRole @default(MEMBER)
+  createdAt DateTime    @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  team    Team    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, teamId])
+  @@index([teamId])
 }
 
 model Project {
@@ -288,6 +350,7 @@ model Project {
 
   workspace         Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   members           ProjectMember[]
+  teams             ProjectTeam[]
   statuses          ProjectStatus[]
   labels            Label[]
   tasks             Task[]
@@ -429,6 +492,8 @@ model Task {
   startDate           DateTime?
   dueDate             DateTime?
   parentId            String?
+  /// The team this task is assigned to, besides any individual assignees.
+  teamId              String?
   /// Sort order inside the project (boards rank within a status).
   position            Float
   startedAt           DateTime?
@@ -443,6 +508,7 @@ model Task {
   release   Release?      @relation(fields: [releaseId], references: [id], onDelete: SetNull)
   milestone Milestone?    @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
   parent    Task?         @relation("TaskHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  team      Team?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
   children  Task[]        @relation("TaskHierarchy")
 
   assignees        TaskAssignee[]
@@ -465,6 +531,7 @@ model Task {
   @@unique([projectId, number])
   @@index([projectId, statusId, position])
   @@index([parentId])
+  @@index([teamId])
   @@index([sprintId])
   @@index([releaseId])
   @@index([milestoneId])

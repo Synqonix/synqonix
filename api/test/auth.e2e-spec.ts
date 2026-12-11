@@ -453,6 +453,72 @@ describe('Auth (e2e)', () => {
     await http().get('/api/v1/users/me').set(viaToken).expect(401);
   });
 
+  it('lets an API token revoke itself, but not a login session', async () => {
+    const { body } = await register();
+    const auth = { Authorization: `Bearer ${body.accessToken}` };
+    const a = (await http().post('/api/v1/api-tokens').set(auth).send({ name: 'a' }).expect(201)).body.token as string;
+    const b = (await http().post('/api/v1/api-tokens').set(auth).send({ name: 'b' }).expect(201)).body.token as string;
+    await http().delete('/api/v1/api-tokens/current').set(auth).expect(400);
+    await http().delete('/api/v1/api-tokens/current').set({ Authorization: `Bearer ${a}` }).expect(204);
+    await http().get('/api/v1/users/me').set({ Authorization: `Bearer ${a}` }).expect(401);
+    await http().get('/api/v1/users/me').set({ Authorization: `Bearer ${b}` }).expect(200); // others are untouched
+    await http().delete('/api/v1/api-tokens/current').expect(401);
+  });
+
+  describe('signing an editor in with a one-time code', () => {
+    const verifier = 'v'.repeat(43);
+    const challenge = sha256(verifier);
+    const exchange = (code: string, v = verifier) => http().post('/api/v1/auth/extension/exchange').send({ code, verifier: v });
+    const handoff = (auth: { Authorization: string }, body: Record<string, unknown> = { challenge, name: 'VS Code (laptop)' }) =>
+      http().post('/api/v1/api-tokens/handoff').set(auth).send(body);
+
+    it('turns the code into an expiring token, once', async () => {
+      const { body } = await register();
+      const auth = { Authorization: `Bearer ${body.accessToken}` };
+      const { code } = (await handoff(auth).expect(200)).body;
+      const row = await prisma.extensionHandoff.findFirstOrThrow();
+      expect(row.codeHash).toBe(sha256(code)); // the code itself is never stored
+      expect(JSON.stringify(row)).not.toContain(code);
+
+      const res = await exchange(code).expect(200);
+      expect(res.body.token).toMatch(/^sqx_/);
+      expect(res.body).toMatchObject({ name: 'VS Code (laptop)', scopes: ['read', 'write'], workspaceId: null });
+      const days = (new Date(res.body.expiresAt).getTime() - Date.now()) / 86_400_000;
+      expect(days).toBeGreaterThan(89);
+      expect(days).toBeLessThan(91);
+      await http().get('/api/v1/users/me').set({ Authorization: `Bearer ${res.body.token}` }).expect(200);
+
+      await exchange(code).expect(400); // used
+    });
+
+    it('rejects a wrong secret, and the code is spent by the attempt', async () => {
+      const { body } = await register();
+      const { code } = (await handoff({ Authorization: `Bearer ${body.accessToken}` }).expect(200)).body;
+      await exchange(code, 'w'.repeat(43)).expect(400);
+      await exchange(code).expect(400);
+      expect(await prisma.apiToken.count()).toBe(0);
+    });
+
+    it('rejects unknown and expired codes, and malformed requests', async () => {
+      const { body } = await register();
+      const auth = { Authorization: `Bearer ${body.accessToken}` };
+      await exchange('x'.repeat(32)).expect(400);
+      const { code } = (await handoff(auth).expect(200)).body;
+      await prisma.extensionHandoff.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
+      await exchange(code).expect(400);
+      await handoff(auth, { challenge: 'not-a-hash' }).expect(400);
+      await handoff(auth, {}).expect(400);
+      await http().post('/api/v1/auth/extension/exchange').send({ code: 'short', verifier }).expect(400);
+    });
+
+    it('needs a login session to create a code, not a token', async () => {
+      const { body } = await register();
+      const tok = (await http().post('/api/v1/api-tokens').set({ Authorization: `Bearer ${body.accessToken}` }).send({ name: 'ci' }).expect(201)).body.token;
+      await handoff({ Authorization: `Bearer ${tok}` }).expect(403);
+      await http().post('/api/v1/api-tokens/handoff').send({ challenge }).expect(401);
+    });
+  });
+
   it('limits API tokens to their scopes and workspace', async () => {
     const { body } = await register();
     const auth = { Authorization: `Bearer ${body.accessToken}` };

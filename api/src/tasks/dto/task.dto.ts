@@ -7,6 +7,13 @@ import { StatusCategory, TaskPriority, TaskType } from '../../generated/prisma/e
 
 const toBool = ({ value }: { value: unknown }) => value === 'true' || value === true;
 
+/** A list given as `a,b` or as repeated parameters (`?x=a&x=b`); blanks are dropped. */
+export const toIdList = ({ value }: { value: unknown }): unknown => {
+  if (value === undefined) return undefined;
+  const parts = (Array.isArray(value) ? value : [value]).flatMap((v) => (typeof v === 'string' ? v.split(',') : [v]));
+  return parts.map((v) => (typeof v === 'string' ? v.trim() : v)).filter((v) => v !== '');
+};
+
 export class CreateTaskDto {
   @IsString()
   @MinLength(1)
@@ -37,6 +44,11 @@ export class CreateTaskDto {
   @ArrayMaxSize(20)
   @IsString({ each: true })
   assigneeIds?: string[];
+
+  /** Assigns the task to a team of this workspace, besides any individual assignees. */
+  @IsOptional()
+  @IsString()
+  teamId?: string;
 
   @IsOptional()
   @IsArray()
@@ -127,6 +139,12 @@ export class UpdateTaskDto {
   @ArrayMaxSize(20)
   @IsString({ each: true })
   assigneeIds?: string[];
+
+  /** Assigns the task to a team; `null` clears it. */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  teamId?: string | null;
 
   /** Replaces the label list. */
   @IsOptional()
@@ -266,12 +284,19 @@ export class MoveTaskDto {
 
 export class ListTasksQueryDto {
   @IsOptional() @IsString() projectId?: string;
+  /**
+   * Several projects at once, comma separated (at most 20). Projects the caller cannot see are left
+   * out instead of failing the request. Cannot be combined with `projectId`.
+   */
+  @IsOptional() @Transform(toIdList) @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) projectIds?: string[];
   @IsOptional() @IsString() statusId?: string;
   @IsOptional() @IsEnum(StatusCategory) statusCategory?: StatusCategory;
   @IsOptional() @IsEnum(TaskType) type?: TaskType;
   @IsOptional() @IsEnum(TaskPriority) priority?: TaskPriority;
   /** `me`, `none` (unassigned) or a user id. */
   @IsOptional() @IsString() assignee?: string;
+  /** `none` or a team id: tasks assigned to that team. */
+  @IsOptional() @IsString() teamId?: string;
   @IsOptional() @IsString() reporter?: string;
   @IsOptional() @IsString() labelId?: string;
   /** `none` for top-level tasks, or a parent task id. */
@@ -320,6 +345,8 @@ export class RankTaskDto {
 
 export class RecentTasksQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(50) limit?: number;
+  /** Only tasks of these projects, comma separated (at most 20). Projects the caller cannot see are left out. */
+  @IsOptional() @Transform(toIdList) @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) projectIds?: string[];
 }
 
-export class BoardQueryDto extends OmitType(ListTasksQueryDto, ['projectId', 'statusId', 'statusCategory', 'sort', 'order', 'offset', 'cursor'] as const) {}
+export class BoardQueryDto extends OmitType(ListTasksQueryDto, ['projectId', 'projectIds', 'statusId', 'statusCategory', 'sort', 'order', 'offset', 'cursor'] as const) {}

@@ -102,6 +102,16 @@ describe('Search (e2e)', () => {
       expect(r.query).toEqual({ text: 'login', filters: { assignee: ['me'], status: ['open'], label: ['bug'] } });
     });
 
+    it('treats several project filters as any of them, and keeps text matches inside those projects', async () => {
+      const web = (await http().post(api('/projects')).set(alice.auth).send({ name: 'Web', key: 'WEB' }).expect(201)).body;
+      await mk({ title: 'Login page layout' }, web.id);
+      await mk({ title: 'Login rate limit' });
+      expect((await keys(alice, 'project:syn project:web login')).sort()).toEqual(['SYN-1', 'SYN-4', 'WEB-1']);
+      expect(await keys(alice, 'project:web login')).toEqual(['WEB-1']);
+      expect((await keys(alice, 'project:web project:sec')).sort()).toEqual(['SEC-1', 'WEB-1']);
+      expect(await keys(bob, 'project:web project:sec')).toEqual(['WEB-1']); // the private project stays hidden
+    });
+
     it('finds overdue and archived tasks, and rejects nonsense values quietly', async () => {
       await http().patch(api('/tasks/SYN-2')).set(alice.auth).send({ dueDate: '2020-01-01T00:00:00.000Z' }).expect(200);
       await http().patch(api('/tasks/SYN-3')).set(alice.auth).send({ dueDate: '2020-01-01T00:00:00.000Z' }).expect(200);

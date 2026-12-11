@@ -74,7 +74,7 @@ export function CalendarView({ state, projectId, activeKey, onOpen }: {
                           className={cn(
                             "flex w-full items-center gap-1 truncate rounded px-1 py-0.5 text-left text-xs hover:bg-muted",
                             activeKey === t.key && "ring-1 ring-primary",
-                            t.status.category === "DONE" ? "text-muted-foreground line-through" : day.iso < today ? "text-red-600" : "",
+                            t.status.category === "DONE" ? "text-muted-foreground line-through" : day.iso < today ? "text-danger-text" : "",
                           )}
                         >
                           <TypeIcon type={t.type} className="w-3" />

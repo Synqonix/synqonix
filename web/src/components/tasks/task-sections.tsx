@@ -1,12 +1,14 @@
 "use client";
 
+import { useMentionables } from "@/components/workspace/use-mentionables";
+import { Plus, X } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Alert, Badge, Input, Select } from "@/components/ui/form";
+import { Alert, Badge, Select } from "@/components/ui/form";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { Markdown } from "@/components/markdown";
-import { useWorkspace } from "@/components/workspace/workspace-context";
 import { StatusBadge, TypeIcon } from "@/components/tasks/badges";
 import { putToPresigned, startDownload, UploadError } from "@/lib/files";
 import { api, errorMessage, type Schemas } from "@/lib/api/client";
@@ -16,11 +18,14 @@ import { useQuery } from "@/lib/use-query";
 export type TaskDetail = Schemas["TaskDetailDto"];
 interface SectionProps { task: TaskDetail; reload(): void; ws: string }
 
-export function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+export function Section({ title, count, action, children }: { title: string; count?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="grid gap-2">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium">{title}</h3>
+    <section id={`section-${title.replace(/\s*\(.*\)$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-")}`} className="grid gap-3 border-t border-border pt-5 first:border-t-0 first:pt-0">
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <h3 className="flex items-baseline gap-2 text-small font-medium">
+          {title}
+          {count && <span className="font-mono text-xs font-normal text-text-subtle">{count}</span>}
+        </h3>
         {action}
       </div>
       {children}
@@ -28,10 +33,28 @@ export function Section({ title, action, children }: { title: string; action?: R
   );
 }
 
+/** A single-line "add" row: a plus, a quiet field, Enter to submit. No button needed. */
+export function AddRow({ name, placeholder, label, maxLength, onSubmit, children }: {
+  name: string; placeholder: string; label: string; maxLength?: number; onSubmit: React.FormEventHandler<HTMLFormElement>; children?: React.ReactNode;
+}) {
+  return (
+    <form onSubmit={onSubmit} className="flex items-center gap-2 rounded-md px-2 transition-colors focus-within:bg-surface-hover hover:bg-surface-hover">
+      <Plus className="size-4 shrink-0 text-text-subtle" aria-hidden />
+      {children}
+      <input name={name} placeholder={placeholder} aria-label={label} maxLength={maxLength} autoComplete="off"
+        className="h-9 min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-text-subtle" />
+    </form>
+  );
+}
+
+export const listCard = "divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface empty:hidden";
+export const listRow = "group flex min-h-10 items-center justify-between gap-3 px-3 py-1.5 text-small transition-colors hover:bg-surface-hover";
+export const rowRemove = "rounded-sm p-1 text-text-subtle opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100";
+
 // ---------------------------------------------------------------- description
 
 export function Description({ task, ws, reload }: SectionProps) {
-  const { members } = useWorkspace();
+  const mentionables = useMentionables();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +78,7 @@ export function Description({ task, ws, reload }: SectionProps) {
       {editing ? (
         <div className="grid gap-2">
           {error && <Alert>{error}</Alert>}
-          <MarkdownEditor value={draft} onChange={setDraft} people={members} rows={8} onSubmit={() => void save()} />
+          <MarkdownEditor value={draft} onChange={setDraft} people={mentionables} rows={8} onSubmit={() => void save()} />
           <div className="flex gap-2">
             <Button size="sm" onClick={() => void save()}>Save</Button>
             <Button size="sm" variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
@@ -73,7 +96,7 @@ export function Description({ task, ws, reload }: SectionProps) {
 // ---------------------------------------------------------------- acceptance criteria
 
 export function AcceptanceCriteria({ task, ws, reload, definitionOfDone }: SectionProps & { definitionOfDone?: string | null }) {
-  const { members } = useWorkspace();
+  const mentionables = useMentionables();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -98,7 +121,7 @@ export function AcceptanceCriteria({ task, ws, reload, definitionOfDone }: Secti
       {editing ? (
         <div className="grid gap-2">
           {error && <Alert>{error}</Alert>}
-          <MarkdownEditor value={draft} onChange={setDraft} people={members} rows={5} placeholder="- [ ] Given… when… then…" onSubmit={() => void save()} />
+          <MarkdownEditor value={draft} onChange={setDraft} people={mentionables} rows={5} placeholder="- [ ] Given… when… then…" onSubmit={() => void save()} />
           <div className="flex gap-2">
             <Button size="sm" onClick={() => void save()}>Save</Button>
             <Button size="sm" variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
@@ -143,15 +166,15 @@ export function Subtasks({ task, ws, reload }: SectionProps) {
 
   const done = task.subtaskDoneCount;
   return (
-    <Section title={task.type === "EPIC" ? `Issues in this epic (${done}/${task.subtaskCount})` : `Sub-tasks (${done}/${task.subtaskCount})`}>
+    <Section title={task.type === "EPIC" ? "Issues in this epic" : "Sub-tasks"} count={`${done}/${task.subtaskCount}`}>
       {task.subtaskCount > 0 && (
-        <div className="h-1.5 overflow-hidden rounded bg-muted" role="progressbar" aria-valuenow={done} aria-valuemax={task.subtaskCount}>
-          <div className="h-full bg-green-500" style={{ width: `${(done / task.subtaskCount) * 100}%` }} />
+        <div className="h-1 overflow-hidden rounded-full bg-border" role="progressbar" aria-label="Sub-tasks done" aria-valuenow={done} aria-valuemax={task.subtaskCount}>
+          <div className="h-full rounded-full bg-success" style={{ width: `${(done / task.subtaskCount) * 100}%` }} />
         </div>
       )}
-      <ul className="divide-y divide-border rounded-md border border-border">
+      <ul className={listCard}>
         {task.subtasks.map((s) => (
-          <li key={s.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+          <li key={s.id} className={listRow}>
             <Link href={`/w/${ws}/tasks/${s.key}`} className="flex min-w-0 items-center gap-2 hover:underline">
               <TypeIcon type={s.type} />
               <span className="font-mono text-xs text-muted-foreground">{s.key}</span>
@@ -162,10 +185,7 @@ export function Subtasks({ task, ws, reload }: SectionProps) {
         ))}
       </ul>
       {task.canEdit && (
-        <form onSubmit={add} className="flex gap-2">
-          <Input name="title" placeholder={task.type === "EPIC" ? "Add an issue to this epic" : "Add a sub-task"} aria-label="New sub-task title" maxLength={300} />
-          <Button type="submit" size="sm" variant="outline">Add</Button>
-        </form>
+        <AddRow name="title" onSubmit={add} placeholder={task.type === "EPIC" ? "Add an issue to this epic" : "Add a sub-task"} label="New sub-task title" maxLength={300} />
       )}
       {error && <Alert>{error}</Alert>}
     </Section>
@@ -199,32 +219,31 @@ export function Checklists({ task, ws, reload }: SectionProps) {
       {task.checklists.map((c) => {
         const done = c.items.filter((i) => i.done).length;
         return (
-          <div key={c.id} className="rounded-md border border-border p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm font-medium">{c.title} <span className="text-xs text-muted-foreground">{done}/{c.items.length}</span></span>
+          <div key={c.id} className="rounded-lg border border-border bg-surface p-3">
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-small font-medium">{c.title} <span className="ml-1 font-mono text-xs font-normal text-text-subtle">{done}/{c.items.length}</span></span>
               {task.canEdit && (
-                <Button size="sm" variant="ghost" aria-label={`Delete checklist ${c.title}`} onClick={() => void run(api.DELETE("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/checklists/{checklistId}", { params: { path: { ...base, checklistId: c.id } } }))}>✕</Button>
+                <Button size="sm" variant="ghost" aria-label={`Delete checklist ${c.title}`} onClick={() => void run(api.DELETE("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/checklists/{checklistId}", { params: { path: { ...base, checklistId: c.id } } }))}><X className="size-4" aria-hidden /></Button>
               )}
             </div>
-            <ul className="grid gap-1">
+            <ul className="grid">
               {c.items.map((i) => (
-                <li key={i.id} className="flex items-center justify-between gap-2 text-sm">
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox" checked={i.done} disabled={!task.canEdit}
+                <li key={i.id} className="group flex min-h-8 items-center justify-between gap-2 rounded-md px-1 text-small hover:bg-surface-hover">
+                  <label className="flex items-center gap-2.5">
+                    <Checkbox
+                      checked={i.done} disabled={!task.canEdit}
                       onChange={(e) => void run(api.PATCH("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/checklists/{checklistId}/items/{itemId}", { params: { path: { ...base, checklistId: c.id, itemId: i.id } }, body: { done: e.target.checked } }))}
                     />
                     <span className={cn(i.done && "text-muted-foreground line-through")}>{i.text}</span>
                   </label>
                   {task.canEdit && (
-                    <button aria-label={`Delete item ${i.text}`} className="text-muted-foreground hover:text-foreground" onClick={() => void run(api.DELETE("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/checklists/{checklistId}/items/{itemId}", { params: { path: { ...base, checklistId: c.id, itemId: i.id } } }))}>×</button>
+                    <button aria-label={`Delete item ${i.text}`} className={rowRemove} onClick={() => void run(api.DELETE("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/checklists/{checklistId}/items/{itemId}", { params: { path: { ...base, checklistId: c.id, itemId: i.id } } }))}><X className="size-4" aria-hidden /></button>
                   )}
                 </li>
               ))}
             </ul>
             {task.canEdit && (
-              <form
-                className="mt-2 flex gap-2"
+              <AddRow name="text" placeholder="Add an item" label={`New item for ${c.title}`} maxLength={300}
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const form = e.currentTarget;
@@ -232,19 +251,13 @@ export function Checklists({ task, ws, reload }: SectionProps) {
                   if (!text) return;
                   await run(api.POST("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/checklists/{checklistId}/items", { params: { path: { ...base, checklistId: c.id } }, body: { text } }));
                   form.reset();
-                }}
-              >
-                <Input name="text" placeholder="Add an item" aria-label={`New item for ${c.title}`} maxLength={300} className="h-8" />
-              </form>
+                }} />
             )}
           </div>
         );
       })}
       {task.canEdit && (
-        <form onSubmit={addChecklist} className="flex gap-2">
-          <Input name="title" placeholder="New checklist title" aria-label="New checklist title" maxLength={100} />
-          <Button type="submit" size="sm" variant="outline">Add checklist</Button>
-        </form>
+        <AddRow name="title" onSubmit={addChecklist} placeholder="New checklist" label="New checklist title" maxLength={100} />
       )}
     </Section>
   );
@@ -276,9 +289,9 @@ export function Relations({ task, ws, reload }: SectionProps) {
   return (
     <Section title="Linked tasks">
       {error && <Alert>{error}</Alert>}
-      <ul className="divide-y divide-border rounded-md border border-border empty:hidden">
+      <ul className={listCard}>
         {task.relations.map((r) => (
-          <li key={r.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+          <li key={r.id} className={listRow}>
             <span className="flex min-w-0 items-center gap-2">
               <Badge>{KIND_LABEL[r.kind] ?? r.kind}</Badge>
               <Link href={`/w/${ws}/tasks/${r.task.key}`} className="flex min-w-0 items-center gap-2 hover:underline">
@@ -289,23 +302,21 @@ export function Relations({ task, ws, reload }: SectionProps) {
             <span className="flex items-center gap-2">
               <StatusBadge status={r.task.status} />
               {task.canEdit && (
-                <button aria-label={`Remove link to ${r.task.key}`} className="text-muted-foreground hover:text-foreground"
-                  onClick={() => void api.DELETE("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/relations/{relationId}", { params: { path: { workspaceId: ws, taskId: task.id, relationId: r.id } } }).then(reload)}>×</button>
+                <button aria-label={`Remove link to ${r.task.key}`} className={rowRemove}
+                  onClick={() => void api.DELETE("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/relations/{relationId}", { params: { path: { workspaceId: ws, taskId: task.id, relationId: r.id } } }).then(reload)}><X className="size-4" aria-hidden /></button>
               )}
             </span>
           </li>
         ))}
       </ul>
       {task.canEdit && (
-        <form onSubmit={add} className="flex gap-2">
-          <Select name="type" aria-label="Relation type" defaultValue="RELATES">
+        <AddRow name="target" onSubmit={add} placeholder="Link a task by key, e.g. SYN-12" label="Linked task key">
+          <Select quiet name="type" aria-label="Relation type" defaultValue="RELATES" className="w-auto min-w-28 shrink-0">
             <option value="BLOCKS">Blocks</option>
             <option value="RELATES">Relates to</option>
             <option value="DUPLICATES">Duplicates</option>
           </Select>
-          <Input name="target" placeholder="Task key, e.g. SYN-12" aria-label="Linked task key" required />
-          <Button type="submit" size="sm" variant="outline">Link</Button>
-        </form>
+        </AddRow>
       )}
     </Section>
   );
@@ -365,12 +376,12 @@ export function Attachments({ task, ws, reload }: SectionProps) {
       <ul className="divide-y divide-border rounded-md border border-border empty:hidden">
         {task.attachments.map((a) => (
           <li key={a.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-            <button className="min-w-0 truncate text-left text-primary hover:underline" onClick={() => void download(a)}>{a.filename}</button>
+            <button className="min-w-0 truncate text-left text-link hover:underline" onClick={() => void download(a)}>{a.filename}</button>
             <span className="flex items-center gap-3 text-xs text-muted-foreground">
               {formatSize(a.size)}
               {task.canEdit && (
                 <button aria-label={`Delete ${a.filename}`} className="hover:text-foreground"
-                  onClick={() => void api.DELETE("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/attachments/{attachmentId}", { params: { path: { workspaceId: ws, taskId: task.id, attachmentId: a.id } } }).then(({ error }) => { setError(error ? errorMessage(error) : null); reload(); })}>×</button>
+                  onClick={() => void api.DELETE("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/attachments/{attachmentId}", { params: { path: { workspaceId: ws, taskId: task.id, attachmentId: a.id } } }).then(({ error }) => { setError(error ? errorMessage(error) : null); reload(); })}><X className="size-4" aria-hidden /></button>
               )}
             </span>
           </li>
@@ -389,12 +400,12 @@ export function Discussions({ task, ws }: Pick<SectionProps, "task" | "ws">) {
   if (!data || data.length === 0) return null;
   const how = { MENTION: "mentioned", LINKED: "linked", CREATED: "created from" } as const;
   return (
-    <Section title={`Discussions (${data.length})`}>
+    <Section title="Discussions" count={String(data.length)}>
       <ul className="divide-y divide-border rounded-md border border-border">
         {data.map((d) => (
           <li key={d.message.id} className="grid gap-0.5 px-3 py-2 text-sm">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Link href={`/w/${ws}/chat?c=${d.channel.id}`} className="font-medium text-primary hover:underline">
+              <Link href={`/w/${ws}/chat?c=${d.channel.id}`} className="font-medium text-link hover:underline">
                 {d.channel.type === "DIRECT" ? "Direct message" : `#${d.channel.name}`}
               </Link>
               · {d.message.author?.name ?? "Someone"} {how[d.source]} this task · {new Date(d.message.createdAt).toLocaleDateString()}

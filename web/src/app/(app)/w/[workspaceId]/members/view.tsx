@@ -1,5 +1,6 @@
 "use client";
 
+import { onConfirm } from "@/components/ui/dialogs";
 import { useState } from "react";
 import { useWorkspace } from "@/components/workspace/workspace-context";
 import { Button } from "@/components/ui/button";
@@ -68,9 +69,9 @@ export default function MembersPage() {
                     </Select>
                   ) : <Badge>{m.role.toLowerCase()}</Badge>}
                   {self ? (
-                    <Button size="sm" variant="outline" onClick={() => confirm("Leave this workspace?") && void remove(m.userId)}>Leave</Button>
+                    <Button size="sm" variant="outline" onClick={() => onConfirm("Leave this workspace?", () => remove(m.userId))}>Leave</Button>
                   ) : isAdmin && !locked ? (
-                    <Button size="sm" variant="outline" onClick={() => confirm(`Remove ${m.name}?`) && void remove(m.userId)}>Remove</Button>
+                    <Button size="sm" variant="outline" onClick={() => onConfirm(`Remove ${m.name}?`, () => remove(m.userId))}>Remove</Button>
                   ) : null}
                 </span>
               </li>

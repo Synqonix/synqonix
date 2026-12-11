@@ -61,8 +61,19 @@ export class WorkloadRowDto {
   doneLast30Days: number;
 }
 
+export class TeamWorkloadRowDto {
+  teamId: string;
+  name: string;
+  openTasks: number;
+  openPoints: number;
+  overdueTasks: number;
+  doneLast30Days: number;
+}
+
 export class WorkloadDto {
   rows: WorkloadRowDto[];
+  /** Tasks assigned to a team as a whole. */
+  teams: TeamWorkloadRowDto[];
 }
 
 export class OverdueTaskDto {
@@ -114,6 +125,7 @@ export class ProjectOverviewDto {
 export class WorkspaceOverviewDto {
   projects: ProjectOverviewDto[];
   workload: WorkloadRowDto[];
+  teamWorkload: TeamWorkloadRowDto[];
   totalOpen: number;
   totalOverdue: number;
 }

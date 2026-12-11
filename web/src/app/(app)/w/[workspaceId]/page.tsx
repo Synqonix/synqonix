@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import View from "./view";
 
-export const metadata: Metadata = { title: "Projects" };
+export const metadata: Metadata = { title: "Home" };
 
 /** Server component for the page metadata; everything interactive lives in the client view. */
 export default function Page() {

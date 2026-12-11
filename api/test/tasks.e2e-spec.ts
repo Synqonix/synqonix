@@ -471,6 +471,29 @@ describe('Tasks (e2e)', () => {
       expect(keys(await list('reporter=me&sort=number&limit=1'))).toEqual(['SYN-1']);
     });
 
+    it('lists the tasks of several projects at once, and leaves out the ones the person cannot see', async () => {
+      const web = (await http().post(api('/projects')).set(alice.auth).send({ name: 'Web', key: 'WEB' }).expect(201)).body;
+      const secret = (await http().post(api('/projects')).set(alice.auth).send({ name: 'Secret', key: 'SEC', visibility: 'PRIVATE' }).expect(201)).body;
+      await mk(alice, { title: 'Web task' }, web.id).expect(201);
+      await mk(alice, { title: 'Secret task' }, secret.id).expect(201);
+
+      expect(keys(await list(`projectIds=${web.id}`))).toEqual(['WEB-1']);
+      expect(keys(await list(`projectIds=${syn.id},${web.id}&sort=number&excludeSubtasks=true&assignee=none`)).sort()).toEqual(['SYN-3', 'WEB-1']);
+      expect((await list(`projectIds=${syn.id},${web.id}&limit=2`)).body).toMatchObject({ total: 5 });
+      // Repeated parameters work like a comma separated list; the private project is only seen by those allowed.
+      expect(keys(await list(`projectIds=${web.id}&projectIds=${secret.id}`)).sort()).toEqual(['SEC-1', 'WEB-1']);
+      expect(keys(await list(`projectIds=${web.id},${secret.id}`, bob))).toEqual(['WEB-1']);
+      // It follows the same paging as every list.
+      const page = (await list(`projectIds=${syn.id},${web.id}&limit=2&sort=number`)).body;
+      expect(page.nextCursor).toBeTruthy();
+      expect(keys(await list(`projectIds=${syn.id},${web.id}&limit=2&sort=number&cursor=${encodeURIComponent(page.nextCursor)}`))).toHaveLength(2);
+    });
+
+    it('does not accept both projectId and projectIds, nor more than 20 projects', async () => {
+      await http().get(api(`/tasks?projectId=${syn.id}&projectIds=${syn.id}`)).set(alice.auth).expect(400);
+      await http().get(api(`/tasks?projectIds=${Array.from({ length: 21 }, (_, i) => `p${i}`).join(',')}`)).set(alice.auth).expect(400);
+    });
+
     it('searches by title, key and number', async () => {
       expect(keys(await list('q=crash'))).toEqual(['SYN-2']);
       expect(keys(await list('q=SYN-3'))).toEqual(['SYN-3']);

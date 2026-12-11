@@ -26,7 +26,7 @@ export default function NotificationsPage() {
             {workspaces.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </Select>
           <Button size="sm" variant="outline" disabled={feed.unread === 0} onClick={() => void feed.markAllRead()}>Mark all read</Button>
-          <Link href="/settings/notifications" className="text-sm text-primary hover:underline">Settings</Link>
+          <Link href="/settings/notifications" className="text-sm text-link hover:underline">Settings</Link>
         </div>
       </div>
       <div className="flex border-b border-border">

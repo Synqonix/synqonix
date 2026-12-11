@@ -57,7 +57,7 @@ export class TasksController {
   @Get('recent-tasks') @RequirePermission('task.read')
   @ApiOkResponse({ type: TaskListDto })
   recentTasks(@CurrentMembership() m: Membership, @Query() q: RecentTasksQueryDto) {
-    return this.recent.list(m, q.limit);
+    return this.recent.list(m, q.limit, q.projectIds);
   }
 
   // Must be declared before `tasks/:taskId`.

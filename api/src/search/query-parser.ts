@@ -32,7 +32,7 @@ export const hasFilters = (p: ParsedQuery) => Object.keys(p.filters).length > 0;
 
 /** A short excerpt of `text` around the first matching term, with ellipses where it was cut. */
 export function makeSnippet(text: string, terms: string[], radius = 70): string {
-  const flat = text.replace(/\[@([^\]]+)\]\(mention:[^)]+\)/g, '@$1').replace(/\s+/g, ' ').trim();
+  const flat = text.replace(/\[@([^\]]+)\]\((?:mention|team):[^)]+\)/g, '@$1').replace(/\s+/g, ' ').trim();
   const lower = flat.toLowerCase();
   let at = -1;
   for (const t of terms.map((x) => x.toLowerCase()).filter(Boolean)) {

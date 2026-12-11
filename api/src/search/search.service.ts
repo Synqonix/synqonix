@@ -57,8 +57,13 @@ export class SearchService {
 
   // ---------------------------------------------------------------- tasks
 
-  private async taskCandidates(workspaceId: string, text: string): Promise<string[]> {
+  /**
+   * The best matches by text. Projects named in `project:` filters are applied here, before the
+   * candidate limit, so matches in those projects are not pushed out by better ones elsewhere.
+   */
+  private async taskCandidates(workspaceId: string, text: string, projectKeys: string[] = []): Promise<string[]> {
     const like = `%${escapeLike(text)}%`;
+    const inProjects = projectKeys.length ? Prisma.sql`AND upper(p."key") IN (${Prisma.join(projectKeys.map((k) => k.toUpperCase()))})` : Prisma.empty;
     const rows = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
       SELECT t."id",
         GREATEST(
@@ -69,6 +74,7 @@ export class SearchService {
         ) AS score
       FROM "Task" t JOIN "Project" p ON p."id" = t."projectId"
       WHERE p."workspaceId" = ${workspaceId}
+        ${inProjects}
         AND (
           upper(p."key" || '-' || t."number") = upper(${text})
           OR t."title" ILIKE ${like}
@@ -102,7 +108,8 @@ export class SearchService {
     for (const v of f.label ?? []) and.push({ labels: { some: { label: { name: { equals: v, mode: 'insensitive' } } } } });
     for (const v of f.type ?? []) and.push(TASK_TYPES.includes(v.toUpperCase()) ? { type: v.toUpperCase() as never } : { id: { in: [] } });
     for (const v of f.priority ?? []) and.push(PRIORITIES.includes(v.toUpperCase()) ? { priority: v.toUpperCase() as never } : { id: { in: [] } });
-    for (const v of f.project ?? []) and.push({ project: { key: { equals: v, mode: 'insensitive' } } });
+    // Several projects mean "any of them".
+    if (f.project?.length) and.push({ OR: f.project.map((v) => ({ project: { key: { equals: v, mode: 'insensitive' as const } } })) });
     for (const v of f.is ?? []) {
       const l = v.toLowerCase();
       if (l === 'open') and.push({ status: { category: { not: 'DONE' } } });
@@ -115,7 +122,7 @@ export class SearchService {
   }
 
   private async tasks(m: Membership, parsed: ParsedQuery, limit: number, now: Date) {
-    const candidates = parsed.text ? await this.taskCandidates(m.workspaceId, parsed.text) : null;
+    const candidates = parsed.text ? await this.taskCandidates(m.workspaceId, parsed.text, parsed.filters.project) : null;
     const archived = (parsed.filters.is ?? []).some((v) => v.toLowerCase() === 'archived');
     const rows = await this.prisma.task.findMany({
       where: {

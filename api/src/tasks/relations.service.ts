@@ -1,8 +1,10 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { Membership } from '../generated/prisma/client.js';
 import type { RelationType } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ActivityService } from './activity.service.js';
+import { touched } from './events.js';
 import { TaskAccessService } from './task-access.service.js';
 import { taskKey } from './task-ref.js';
 
@@ -12,6 +14,7 @@ export class RelationsService {
     private readonly prisma: PrismaService,
     private readonly access: TaskAccessService,
     private readonly activity: ActivityService,
+    private readonly events: EventEmitter2,
   ) {}
 
   async add(m: Membership, ref: string, type: RelationType, targetRef: string) {
@@ -43,10 +46,12 @@ export class RelationsService {
         { type: 'relation_added', to: `${inverse} ${taskKey(project.key, task.number)}` },
       ]);
     });
+    touched(this.events, m, project, task, 'relations');
+    touched(this.events, m, targetProject, target, 'relations');
   }
 
   async remove(m: Membership, ref: string, relationId: string) {
-    const { task } = await this.access.load(m, ref, { write: true });
+    const { task, project } = await this.access.load(m, ref, { write: true });
     const rel = await this.prisma.taskRelation.findFirst({
       where: { id: relationId, OR: [{ fromTaskId: task.id }, { toTaskId: task.id }] },
     });
@@ -55,5 +60,10 @@ export class RelationsService {
       await tx.taskRelation.delete({ where: { id: relationId } });
       await this.activity.record(tx, task.id, m.userId, [{ type: 'relation_removed' }]);
     });
+    touched(this.events, m, project, task, 'relations');
+    // The other end of the link changes too; its project may differ, so look it up.
+    const otherId = rel.fromTaskId === task.id ? rel.toTaskId : rel.fromTaskId;
+    const other = await this.prisma.task.findUnique({ where: { id: otherId }, include: { project: true } });
+    if (other) touched(this.events, m, other.project, other, 'relations');
   }
 }

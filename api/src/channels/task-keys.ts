@@ -17,7 +17,7 @@ export const isReactionEmoji = (value: string) => value.length <= 16 && EMOJI.te
 export function titleFromMessage(body: string): string {
   const firstLine = body.split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? 'Untitled';
   const plain = firstLine
-    .replace(/\[@([^\]]+)\]\(mention:[^)]+\)/g, '@$1')
+    .replace(/\[@([^\]]+)\]\((?:mention|team):[^)]+\)/g, '@$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/^[#>*\-\s]+/, '')
     .trim();

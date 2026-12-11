@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.js';
 import type { Membership } from '../generated/prisma/client.js';
@@ -9,6 +10,7 @@ import type { AttachmentDto } from './dto/task-response.dto.js';
 import { SignedTokens } from '../storage/signed-token.js';
 import { DownloadUrlDto, RequestUploadDto, UploadTargetDto } from '../storage/storage.dto.js';
 import { StorageService } from '../storage/storage.service.js';
+import { touched } from './events.js';
 import { TaskAccessService } from './task-access.service.js';
 
 /** Strips paths and control characters from a user-supplied file name. */
@@ -28,6 +30,7 @@ export class AttachmentsService {
     private readonly activity: ActivityService,
     private readonly config: ConfigService<Env, true>,
     private readonly tokens: SignedTokens,
+    private readonly events: EventEmitter2,
   ) {}
 
   private toDto(a: { id: string; filename: string; mimeType: string; size: number; uploaderId: string | null; createdAt: Date }): AttachmentDto {
@@ -49,7 +52,7 @@ export class AttachmentsService {
 
   /** Step 2: after the browser's PUT succeeded, verify the object really is there and record it. */
   async confirmUpload(m: Membership, ref: string, uploadToken: string): Promise<AttachmentDto> {
-    const { task } = await this.access.load(m, ref, { write: true });
+    const { task, project } = await this.access.load(m, ref, { write: true });
     const c = this.tokens.verify<{ kind: string; key: string; filename: string; mimeType: string; size: number; task: string; user: string }>(uploadToken);
     if (c.kind !== 'task' || c.task !== task.id || c.user !== m.userId) throw new BadRequestException('This upload does not belong to this task');
     const existing = await this.prisma.attachment.findFirst({ where: { storageKey: c.key } });
@@ -67,6 +70,7 @@ export class AttachmentsService {
       await this.activity.record(tx, task.id, m.userId, [{ type: 'attachment_added', to: c.filename }]);
       return a;
     });
+    touched(this.events, m, project, task, 'attachments');
     return this.toDto(row);
   }
 
@@ -78,7 +82,7 @@ export class AttachmentsService {
   }
 
   async remove(m: Membership, ref: string, attachmentId: string) {
-    const { task, manage } = await this.access.load(m, ref, { write: true });
+    const { task, project, manage } = await this.access.load(m, ref, { write: true });
     const a = await this.prisma.attachment.findFirst({ where: { id: attachmentId, taskId: task.id } });
     if (!a) throw new NotFoundException('Attachment not found');
     if (a.uploaderId !== m.userId && !manage) throw new ForbiddenException('Only the uploader or a project admin can delete this file');
@@ -86,6 +90,7 @@ export class AttachmentsService {
       await tx.attachment.delete({ where: { id: a.id } });
       await this.activity.record(tx, task.id, m.userId, [{ type: 'attachment_removed', from: a.filename }]);
     });
+    touched(this.events, m, project, task, 'attachments');
     await this.storage.delete(a.storageKey).catch(() => undefined);
   }
 }

@@ -62,12 +62,12 @@ export function InsightsReport() {
             label="Cumulative flow chart"
             labels={f.points.map((p) => dayLabel(p.date))}
             series={[
-              { name: "Done", className: "fill-green-500/70", values: f.points.map((p) => p.done) },
+              { name: "Done", className: "fill-success/70", values: f.points.map((p) => p.done) },
               { name: "In progress", className: "fill-primary/70", values: f.points.map((p) => p.inProgress) },
               { name: "To do", className: "fill-muted-foreground/40", values: f.points.map((p) => p.todo) },
             ]}
           />
-          <Legend items={[{ label: "Done", className: "bg-green-500/70" }, { label: "In progress", className: "bg-primary/70" }, { label: "To do", className: "bg-muted-foreground/40" }]} />
+          <Legend items={[{ label: "Done", className: "bg-success/70" }, { label: "In progress", className: "bg-primary/70" }, { label: "To do", className: "bg-muted-foreground/40" }]} />
           <details className="text-sm">
             <summary className="cursor-pointer text-muted-foreground">Data table</summary>
             <table className="mt-2 w-full text-xs" aria-label="Cumulative flow data">
@@ -85,11 +85,24 @@ export function InsightsReport() {
             <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-1">Person</th><th>Open</th><th>Points</th><th>Overdue</th><th>Done (30d)</th></tr></thead>
             <tbody className="divide-y divide-border">
               {workload.data?.rows.map((r) => (
-                <tr key={r.userId ?? "none"}><td className="py-1">{r.name}</td><td>{r.openTasks}</td><td>{r.openPoints}</td><td className={r.overdueTasks ? "text-red-600" : ""}>{r.overdueTasks}</td><td>{r.doneLast30Days}</td></tr>
+                <tr key={r.userId ?? "none"}><td className="py-1">{r.name}</td><td>{r.openTasks}</td><td>{r.openPoints}</td><td className={r.overdueTasks ? "text-danger-text" : ""}>{r.overdueTasks}</td><td>{r.doneLast30Days}</td></tr>
               ))}
             </tbody>
           </table>
           {workload.data?.rows.length === 0 && <p className="text-sm text-muted-foreground">No open work.</p>}
+          {(workload.data?.teams.length ?? 0) > 0 && (
+            <>
+              <h4 className="mt-3 text-sm font-medium">Assigned to a team</h4>
+              <table className="w-full text-sm" aria-label="Team workload">
+                <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-1">Team</th><th>Open</th><th>Points</th><th>Overdue</th><th>Done (30d)</th></tr></thead>
+                <tbody className="divide-y divide-border">
+                  {workload.data?.teams.map((r) => (
+                    <tr key={r.teamId}><td className="py-1">{r.name}</td><td>{r.openTasks}</td><td>{r.openPoints}</td><td className={r.overdueTasks ? "text-danger-text" : ""}>{r.overdueTasks}</td><td>{r.doneLast30Days}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
         </Card>
 
         <Card aria-label="Overdue tasks" className="grid gap-2">
@@ -98,7 +111,7 @@ export function InsightsReport() {
             {overdue.data?.map((t) => (
               <li key={t.id} className="flex items-center justify-between gap-3 py-1.5">
                 <Link href={`/w/${workspace.id}/tasks/${t.key}`} className="min-w-0 truncate hover:underline"><span className="font-mono text-xs text-muted-foreground">{t.key}</span> {t.title}</Link>
-                <span className="shrink-0 text-xs text-red-600">{t.daysOverdue}d · {formatDate(t.dueDate)}</span>
+                <span className="shrink-0 text-xs text-danger-text">{t.daysOverdue}d · {formatDate(t.dueDate)}</span>
               </li>
             ))}
           </ul>

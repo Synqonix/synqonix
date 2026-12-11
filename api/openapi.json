@@ -554,6 +554,37 @@
         ]
       }
     },
+    "/api/v1/auth/extension/exchange": {
+      "post": {
+        "operationId": "ExtensionAuthController_exchange_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeExtensionCodeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiTokenDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/api-tokens": {
       "get": {
         "operationId": "ApiTokensController_list_v1",
@@ -612,6 +643,63 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "api-tokens"
+        ]
+      }
+    },
+    "/api/v1/api-tokens/handoff": {
+      "post": {
+        "operationId": "ApiTokensController_handoff_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateExtensionHandoffDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionHandoffDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The web app asks for a one-time code for an editor that is signing in (see `POST /auth/extension/exchange`).",
+        "tags": [
+          "api-tokens"
+        ]
+      }
+    },
+    "/api/v1/api-tokens/current": {
+      "delete": {
+        "operationId": "ApiTokensController_revokeCurrent_v1",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revokes the API token making the request, so an editor can sign itself out. Declared before `:id`.",
         "tags": [
           "api-tokens"
         ]
@@ -2094,6 +2182,150 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspaceId}/projects/{projectId}/teams": {
+      "get": {
+        "operationId": "ProjectsController_teams_v1",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectTeamDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "projects"
+        ]
+      },
+      "put": {
+        "operationId": "ProjectsController_setTeam_v1",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetProjectTeamDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectTeamDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/projects/{projectId}/teams/{teamId}": {
+      "delete": {
+        "operationId": "ProjectsController_removeTeam_v1",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/projects/{projectId}/statuses": {
       "get": {
         "operationId": "ProjectsController_statuses_v1",
@@ -2843,6 +3075,19 @@
             }
           },
           {
+            "name": "projectIds",
+            "required": false,
+            "in": "query",
+            "description": "Several projects at once, comma separated (at most 20). Projects the caller cannot see are left\nout instead of failing the request. Cannot be combined with `projectId`.",
+            "schema": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
             "name": "statusId",
             "required": false,
             "in": "query",
@@ -2898,6 +3143,15 @@
             "required": false,
             "in": "query",
             "description": "`me`, `none` (unassigned) or a user id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": false,
+            "in": "query",
+            "description": "`none` or a team id: tasks assigned to that team.",
             "schema": {
               "type": "string"
             }
@@ -3150,6 +3404,15 @@
             }
           },
           {
+            "name": "teamId",
+            "required": false,
+            "in": "query",
+            "description": "`none` or a team id: tasks assigned to that team.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "reporter",
             "required": false,
             "in": "query",
@@ -3307,6 +3570,19 @@
               "minimum": 1,
               "maximum": 50,
               "type": "number"
+            }
+          },
+          {
+            "name": "projectIds",
+            "required": false,
+            "in": "query",
+            "description": "Only tasks of these projects, comma separated (at most 20). Projects the caller cannot see are left out.",
+            "schema": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           {
@@ -5578,6 +5854,19 @@
             }
           },
           {
+            "name": "projectIds",
+            "required": false,
+            "in": "query",
+            "description": "Several projects at once, comma separated (at most 20). Projects the caller cannot see are left\nout instead of failing the request. Cannot be combined with `projectId`.",
+            "schema": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
             "name": "type",
             "required": false,
             "in": "query",
@@ -5612,6 +5901,15 @@
             "required": false,
             "in": "query",
             "description": "`me`, `none` (unassigned) or a user id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": false,
+            "in": "query",
+            "description": "`none` or a team id: tasks assigned to that team.",
             "schema": {
               "type": "string"
             }
@@ -8349,6 +8647,60 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspaceId}/tasks/{taskId}/github/branches/link": {
+      "post": {
+        "operationId": "GithubTaskController_linkBranch_v1",
+        "parameters": [
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkBranchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskGithubDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Links a branch that already exists (for example a local one) to the task, without creating it on GitHub.",
+        "tags": [
+          "github"
+        ]
+      }
+    },
     "/api/v1/notifications": {
       "get": {
         "operationId": "NotificationsController_list_v1",
@@ -8359,6 +8711,19 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "projectIds",
+            "required": false,
+            "in": "query",
+            "description": "Only notifications of these projects (comma separated, at most 20). Notifications that belong to no\nproject (such as direct messages) and chat mentions are always included.",
+            "schema": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           {
@@ -10977,6 +11342,85 @@
           "code"
         ]
       },
+      "ExchangeExtensionCodeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 200
+          },
+          "verifier": {
+            "type": "string",
+            "description": "The secret whose hash was sent as `challenge`.",
+            "minLength": 16,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "code",
+          "verifier"
+        ]
+      },
+      "CreatedApiTokenDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The full token. Shown once."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "First characters of the token, to help identify it."
+          },
+          "lastUsedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "write",
+                "read"
+              ]
+            }
+          },
+          "workspaceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The workspace the token is limited to, if any."
+          }
+        },
+        "required": [
+          "token",
+          "id",
+          "name",
+          "prefix",
+          "lastUsedAt",
+          "expiresAt",
+          "createdAt",
+          "scopes",
+          "workspaceId"
+        ]
+      },
       "ApiTokenDto": {
         "type": "object",
         "properties": {
@@ -11063,63 +11507,40 @@
           "name"
         ]
       },
-      "CreatedApiTokenDto": {
+      "CreateExtensionHandoffDto": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string"
+          "challenge": {
+            "type": "string",
+            "description": "sha256 (hex) of a random secret the editor keeps; it must send the secret itself to exchange the code.",
+            "pattern": "^[a-f0-9]{64}$"
           },
           "name": {
-            "type": "string"
-          },
-          "prefix": {
             "type": "string",
-            "description": "First characters of the token, to help identify it."
-          },
-          "lastUsedAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true
-          },
-          "expiresAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "scopes": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "write",
-                "read"
-              ]
-            }
-          },
-          "workspaceId": {
-            "type": "string",
-            "nullable": true,
-            "description": "The workspace the token is limited to, if any."
-          },
-          "token": {
-            "type": "string",
-            "description": "The full token. Shown once."
+            "description": "Label for the token the editor will receive, such as \"VS Code (laptop)\".",
+            "minLength": 1,
+            "maxLength": 60
           }
         },
         "required": [
-          "id",
-          "name",
-          "prefix",
-          "lastUsedAt",
-          "expiresAt",
-          "createdAt",
-          "scopes",
-          "workspaceId",
-          "token"
+          "challenge"
+        ]
+      },
+      "ExtensionHandoffDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Give this to the editor (in the link back to it). It works once and expires quickly."
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "expiresAt"
         ]
       },
       "UpdateProfileDto": {
@@ -11895,6 +12316,55 @@
           "role"
         ]
       },
+      "ProjectTeamDto": {
+        "type": "object",
+        "properties": {
+          "teamId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "memberCount": {
+            "type": "number"
+          },
+          "role": {
+            "enum": [
+              "ADMIN",
+              "MEMBER",
+              "VIEWER"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "teamId",
+          "name",
+          "memberCount",
+          "role"
+        ]
+      },
+      "SetProjectTeamDto": {
+        "type": "object",
+        "properties": {
+          "teamId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "ADMIN",
+              "MEMBER",
+              "VIEWER"
+            ]
+          }
+        },
+        "required": [
+          "teamId",
+          "role"
+        ]
+      },
       "CreateStatusDto": {
         "type": "object",
         "properties": {
@@ -12141,7 +12611,8 @@
               "none",
               "assignee",
               "priority",
-              "epic"
+              "epic",
+              "team"
             ]
           },
           "display": {
@@ -12320,6 +12791,10 @@
               "type": "string"
             }
           },
+          "teamId": {
+            "type": "string",
+            "description": "Assigns the task to a team of this workspace, besides any individual assignees."
+          },
           "labelIds": {
             "maxItems": 30,
             "type": "array",
@@ -12450,6 +12925,21 @@
           "name"
         ]
       },
+      "NamedRefDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
       "TaskLabelDto": {
         "type": "object",
         "properties": {
@@ -12491,21 +12981,6 @@
           "id",
           "name",
           "state"
-        ]
-      },
-      "NamedRefDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
         ]
       },
       "TaskDto": {
@@ -12558,6 +13033,16 @@
             "items": {
               "$ref": "#/components/schemas/TaskUserDto"
             }
+          },
+          "team": {
+            "nullable": true,
+            "description": "The team the task is assigned to, if any.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NamedRefDto"
+              }
+            ]
           },
           "labels": {
             "type": "array",
@@ -12668,6 +13153,7 @@
           "status",
           "priority",
           "assignees",
+          "team",
           "labels",
           "reporterId",
           "sprint",
@@ -12926,6 +13412,16 @@
               "$ref": "#/components/schemas/TaskUserDto"
             }
           },
+          "team": {
+            "nullable": true,
+            "description": "The team the task is assigned to, if any.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NamedRefDto"
+              }
+            ]
+          },
           "labels": {
             "type": "array",
             "items": {
@@ -13046,6 +13542,7 @@
           "status",
           "priority",
           "assignees",
+          "team",
           "labels",
           "reporterId",
           "sprint",
@@ -13317,6 +13814,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "teamId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Assigns the task to a team; `null` clears it."
           },
           "labelIds": {
             "description": "Replaces the label list.",
@@ -15765,6 +16267,23 @@
           "repoId"
         ]
       },
+      "LinkBranchDto": {
+        "type": "object",
+        "properties": {
+          "repoId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "An existing branch of that repository (it may not be pushed yet).",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "repoId",
+          "name"
+        ]
+      },
       "NotificationDto": {
         "type": "object",
         "properties": {
@@ -16512,6 +17031,37 @@
           "doneLast30Days"
         ]
       },
+      "TeamWorkloadRowDto": {
+        "type": "object",
+        "properties": {
+          "teamId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "openTasks": {
+            "type": "number"
+          },
+          "openPoints": {
+            "type": "number"
+          },
+          "overdueTasks": {
+            "type": "number"
+          },
+          "doneLast30Days": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "teamId",
+          "name",
+          "openTasks",
+          "openPoints",
+          "overdueTasks",
+          "doneLast30Days"
+        ]
+      },
       "WorkspaceOverviewDto": {
         "type": "object",
         "properties": {
@@ -16527,6 +17077,12 @@
               "$ref": "#/components/schemas/WorkloadRowDto"
             }
           },
+          "teamWorkload": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamWorkloadRowDto"
+            }
+          },
           "totalOpen": {
             "type": "number"
           },
@@ -16537,6 +17093,7 @@
         "required": [
           "projects",
           "workload",
+          "teamWorkload",
           "totalOpen",
           "totalOverdue"
         ]
@@ -16675,10 +17232,18 @@
             "items": {
               "$ref": "#/components/schemas/WorkloadRowDto"
             }
+          },
+          "teams": {
+            "description": "Tasks assigned to a team as a whole.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamWorkloadRowDto"
+            }
           }
         },
         "required": [
-          "rows"
+          "rows",
+          "teams"
         ]
       },
       "OverdueTaskDto": {

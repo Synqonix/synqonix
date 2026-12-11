@@ -192,6 +192,24 @@ describe('Saved views & recent tasks (e2e)', () => {
       await viewed('SYN-99').expect(404);
     });
 
+    it('can be limited to some projects, and never shows projects the person cannot see', async () => {
+      await mk('A');
+      const web = (await http().post(api('/projects')).set(alice.auth).send({ name: 'Web', key: 'WEB' }).expect(201)).body;
+      const priv = (await http().post(api('/projects')).set(alice.auth).send({ name: 'Secret', key: 'SEC', visibility: 'PRIVATE' }).expect(201)).body;
+      await http().post(api(`/projects/${web.id}/tasks`)).set(alice.auth).send({ title: 'B' }).expect(201);
+      await http().post(api(`/projects/${priv.id}/tasks`)).set(alice.auth).send({ title: 'C' }).expect(201);
+      for (const k of ['SYN-1', 'WEB-1', 'SEC-1']) await viewed(k).expect(204);
+      for (const k of ['SYN-1', 'WEB-1']) await viewed(k, bob).expect(204);
+
+      expect((await recent(alice, `?projectIds=${project.id}`)).items.map((i) => i.key)).toEqual(['SYN-1']);
+      expect((await recent(alice, `?projectIds=${project.id},${web.id}`)).items.map((i) => i.key)).toEqual(['WEB-1', 'SYN-1']);
+      expect((await recent(alice, `?projectIds=${web.id}&projectIds=${priv.id}`)).items.map((i) => i.key)).toEqual(['SEC-1', 'WEB-1']);
+      expect((await recent(alice, `?projectIds=${web.id}&limit=1`)).total).toBe(1);
+      // Bob cannot see the private project: naming it returns nothing for it and no error.
+      expect((await recent(bob, `?projectIds=${priv.id},${web.id}`)).items.map((i) => i.key)).toEqual(['WEB-1']);
+      await http().get(api(`/recent-tasks?projectIds=${Array.from({ length: 21 }, (_, i) => `p${i}`).join(',')}`)).set(alice.auth).expect(400);
+    });
+
     it('keeps only the latest 50', async () => {
       await Promise.all(Array.from({ length: 52 }, (_, i) => mk(`T${i}`)));
       const keysAll = (await http().get(api('/tasks?limit=200&sort=number')).set(alice.auth)).body.items.map((t: { key: string }) => t.key) as string[];

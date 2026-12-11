@@ -1,7 +1,8 @@
 "use client";
 
+import { Timer, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Section } from "@/components/tasks/task-sections";
+import { Section, listCard, listRow, rowRemove } from "@/components/tasks/task-sections";
 import { Button } from "@/components/ui/button";
 import { Alert, Input } from "@/components/ui/form";
 import { api, errorMessage } from "@/lib/api/client";
@@ -91,12 +92,12 @@ export function TimeTracking({ taskId, taskKey, ws, canEdit, estimate, onChanged
       {error && <Alert>{error}</Alert>}
       <div className="grid gap-1" aria-label="Time summary">
         <div className="flex items-baseline justify-between text-sm">
-          <span><span className={cn("font-medium", over && "text-red-600")}>{formatMinutes(spent)}</span> logged{estimate !== null && <> of {formatMinutes(estimate)} estimated{over && " (over)"}</>}</span>
-          {canEdit && est === null && <button className="text-xs text-primary hover:underline" onClick={() => setEst(estimate !== null ? formatMinutes(estimate) : "")}>{estimate !== null ? "Change estimate" : "Set estimate"}</button>}
+          <span><span className={cn("font-medium", over && "text-danger-text")}>{formatMinutes(spent)}</span> logged{estimate !== null && <> of {formatMinutes(estimate)} estimated{over && " (over)"}</>}</span>
+          {canEdit && est === null && <button className="text-xs text-link hover:underline" onClick={() => setEst(estimate !== null ? formatMinutes(estimate) : "")}>{estimate !== null ? "Change estimate" : "Set estimate"}</button>}
         </div>
         {estimate !== null && estimate > 0 && (
-          <div className="h-1.5 overflow-hidden rounded bg-muted" role="progressbar" aria-valuenow={Math.min(100, Math.round((spent / estimate) * 100))} aria-valuemin={0} aria-valuemax={100}>
-            <div className={cn("h-full", over ? "bg-red-500" : "bg-primary")} style={{ width: `${Math.min(100, (spent / estimate) * 100)}%` }} />
+          <div className="h-1 overflow-hidden rounded-full bg-border" role="progressbar" aria-valuenow={Math.min(100, Math.round((spent / estimate) * 100))} aria-valuemin={0} aria-valuemax={100}>
+            <div className={cn("h-full rounded-full", over ? "bg-danger" : "bg-primary")} style={{ width: `${Math.min(100, (spent / estimate) * 100)}%` }} />
           </div>
         )}
         {est !== null && (
@@ -108,19 +109,21 @@ export function TimeTracking({ taskId, taskKey, ws, canEdit, estimate, onChanged
         )}
       </div>
       {canEdit && (
-        <form onSubmit={log} className="flex flex-wrap items-center gap-2">
-          <Input aria-label="Time spent" value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="1h 30m" className="w-28" />
-          <Input aria-label="What did you do?" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did you do? (optional)" className="min-w-48 flex-1" maxLength={500} />
-          <Button type="submit" size="sm" variant="outline" disabled={!duration.trim()}>Log time</Button>
+        <form onSubmit={log} className="flex items-center gap-2 rounded-lg border border-border-strong bg-surface pl-3 pr-1.5 transition-colors focus-within:border-focus focus-within:ring-[3px] focus-within:ring-focus/25">
+          <Timer className="size-4 shrink-0 text-text-subtle" aria-hidden />
+          <input aria-label="Time spent" value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="1h 30m" autoComplete="off" className="h-9 w-20 shrink-0 bg-transparent font-mono text-small outline-none placeholder:text-text-subtle" />
+          <span aria-hidden className="h-4 w-px bg-border" />
+          <input aria-label="What did you do?" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did you do? (optional)" autoComplete="off" maxLength={500} className="h-9 min-w-0 flex-1 bg-transparent text-small outline-none placeholder:text-text-subtle" />
+          <Button type="submit" size="sm" variant="secondary" disabled={!duration.trim()}>Log time</Button>
         </form>
       )}
-      <ul aria-label="Time entries" className="divide-y divide-border rounded-md border border-border empty:hidden">
+      <ul aria-label="Time entries" className={listCard}>
         {d?.entries.map((e) => (
-          <li key={e.id} className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm">
+          <li key={e.id} className={listRow}>
             <span className="min-w-0 truncate"><strong className="font-medium">{e.userName}</strong>{e.note && <span className="text-muted-foreground"> — {e.note}</span>}{e.running && <span className="text-primary"> (running)</span>}</span>
             <span className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
               {new Date(e.startedAt).toLocaleDateString()} <span className="tabular-nums text-foreground">{formatMinutes(e.minutes)}</span>
-              {canEdit && !e.running && <button aria-label={`Delete ${formatMinutes(e.minutes)} entry`} className="hover:text-foreground" onClick={() => void remove(e.id)}>×</button>}
+              {canEdit && !e.running && <button aria-label={`Delete ${formatMinutes(e.minutes)} entry`} className={rowRemove} onClick={() => void remove(e.id)}><X className="size-4" aria-hidden /></button>}
             </span>
           </li>
         ))}
@@ -146,10 +149,10 @@ export function TimerPill({ ws }: { ws: string }) {
   if (!entry) return null;
   return (
     <div className="flex items-center gap-2 rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs" role="status" aria-label="Timer running">
-      <span aria-hidden>⏱</span>
+      <Timer className="size-4" aria-hidden />
       <a href={`/w/${ws}/tasks/${entry.taskKey}`} className="font-mono hover:underline">{entry.taskKey}</a>
       <span className="tabular-nums">{formatClock(elapsed)}</span>
-      <button className="text-primary hover:underline" onClick={() => void api.POST("/api/v1/workspaces/{workspaceId}/time/timer/stop", { params: { path: { workspaceId: ws } } }).then(() => { reload(); window.dispatchEvent(new Event(TIMER_CHANGED)); })}>Stop</button>
+      <button className="text-link hover:underline" onClick={() => void api.POST("/api/v1/workspaces/{workspaceId}/time/timer/stop", { params: { path: { workspaceId: ws } } }).then(() => { reload(); window.dispatchEvent(new Event(TIMER_CHANGED)); })}>Stop</button>
     </div>
   );
 }

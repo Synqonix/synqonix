@@ -11,11 +11,11 @@ import { useQuery } from "@/lib/use-query";
 type Pr = Schemas["GithubPullRequestDto"];
 
 const prStyle: Record<Pr["state"], string> = {
-  OPEN: "bg-green-500/15 text-green-700 dark:text-green-300",
-  MERGED: "bg-purple-500/15 text-purple-700 dark:text-purple-300",
-  CLOSED: "bg-red-500/15 text-red-700 dark:text-red-300",
+  OPEN: "bg-success/15 text-success-text",
+  MERGED: "bg-accent-soft text-primary-text",
+  CLOSED: "bg-danger-soft text-danger-text",
 };
-const ciLabel = { SUCCESS: "✓ Checks passed", FAILURE: "✗ Checks failed", PENDING: "● Checks running" } as const;
+const ciLabel = { SUCCESS: "Checks passed", FAILURE: "Checks failed", PENDING: "Checks running" } as const;
 const reviewLabel = { APPROVED: "Approved", CHANGES_REQUESTED: "Changes requested", COMMENTED: "Reviewed" } as const;
 
 /** Branches, pull requests (with CI and review state) and commits tied to the task. Hidden when there is nothing to show. */
@@ -65,11 +65,11 @@ export function Development({ taskId, ws, canEdit, version }: { taskId: string; 
             <li key={p.id} className="grid gap-1 px-3 py-2 text-sm">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge className={cn(prStyle[p.state])}>{p.draft && p.state === "OPEN" ? "Draft" : p.state.toLowerCase()}</Badge>
-                <a href={p.url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary hover:underline">#{p.number} {p.title}</a>
+                <a href={p.url} target="_blank" rel="noopener noreferrer" className="font-medium text-link hover:underline">#{p.number} {p.title}</a>
               </div>
               <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                 <span>{p.repo} · {p.headBranch} → {p.baseBranch} · {p.authorName ?? p.authorLogin}</span>
-                {p.ci && <span className={cn(p.ci === "SUCCESS" && "text-green-600", p.ci === "FAILURE" && "text-red-600")}>{ciLabel[p.ci]}</span>}
+                {p.ci && <span className={cn(p.ci === "SUCCESS" && "text-success-text", p.ci === "FAILURE" && "text-danger-text")}>{ciLabel[p.ci]}</span>}
                 {p.reviewState && <span>{reviewLabel[p.reviewState]}</span>}
               </div>
             </li>
@@ -81,7 +81,7 @@ export function Development({ taskId, ws, canEdit, version }: { taskId: string; 
           {d.branches.map((b) => (
             <li key={b.id} className="flex items-center gap-2">
               <span aria-hidden>⎇</span>
-              <a href={b.url} target="_blank" rel="noopener noreferrer" className={cn("font-mono text-xs text-primary hover:underline", b.deleted && "line-through opacity-60")}>{b.name}</a>
+              <a href={b.url} target="_blank" rel="noopener noreferrer" className={cn("font-mono text-xs text-link hover:underline", b.deleted && "line-through opacity-60")}>{b.name}</a>
               <span className="text-xs text-muted-foreground">{b.repo}{b.deleted && " · deleted"}</span>
             </li>
           ))}
@@ -94,7 +94,7 @@ export function Development({ taskId, ws, canEdit, version }: { taskId: string; 
               <span className="min-w-0 truncate">{c.message}</span>
               <span className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
                 {c.authorName ?? c.authorLogin}
-                <a href={c.url} target="_blank" rel="noopener noreferrer" className="font-mono text-primary hover:underline">{c.sha.slice(0, 7)}</a>
+                <a href={c.url} target="_blank" rel="noopener noreferrer" className="font-mono text-link hover:underline">{c.sha.slice(0, 7)}</a>
               </span>
             </li>
           ))}
@@ -105,7 +105,7 @@ export function Development({ taskId, ws, canEdit, version }: { taskId: string; 
           {d.issues.map((i) => (
             <li key={i.id} className="flex items-center gap-2">
               <Badge>{i.state.toLowerCase()}</Badge>
-              <a href={i.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{i.repo}#{i.number} {i.title}</a>
+              <a href={i.url} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">{i.repo}#{i.number} {i.title}</a>
             </li>
           ))}
         </ul>

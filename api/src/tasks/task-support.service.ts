@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import type { Label, Prisma, Project, ProjectStatus, Sprint } from '../generated/prisma/client.js';
 import type { StatusCategory, TaskType } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { projectMemberRows } from '../projects/project-roles.js';
 import { type FieldDef, normalizeCustomValue } from './custom-values.js';
 
 type Tx = Prisma.TransactionClient;
@@ -44,11 +45,18 @@ export class TaskSupportService {
     if (ids.length === 0) return [];
     const members = await db.membership.findMany({ where: { workspaceId, userId: { in: ids } } });
     if (project.visibility === 'WORKSPACE') return members.map((m) => m.userId);
-    const projectMembers = await db.projectMember.findMany({ where: { projectId: project.id, userId: { in: ids } } });
+    const projectMembers = await projectMemberRows(db, project.id, ids);
     const inProject = new Set(projectMembers.map((p) => p.userId));
     return members
       .filter((m) => m.role === 'OWNER' || m.role === 'ADMIN' || project.leadId === m.userId || inProject.has(m.userId))
       .map((m) => m.userId);
+  }
+
+  /** A team of this workspace (404-style rejection for anything else, so ids of other workspaces are not revealed). */
+  async assertTeam(tx: Tx, workspaceId: string, teamId: string) {
+    const team = await tx.team.findFirst({ where: { id: teamId, workspaceId }, include: { members: { select: { userId: true } } } });
+    if (!team) throw new BadRequestException('Team not found in this workspace');
+    return team;
   }
 
   async assertAssignees(tx: Tx, workspaceId: string, project: Project, userIds: string[]): Promise<string[]> {

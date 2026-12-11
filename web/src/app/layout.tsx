@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { Toaster } from "@/components/ui/toast";
+import { DialogHost } from "@/components/ui/dialogs";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AuthProvider } from "@/lib/auth/auth-context";
 import { QueryProvider } from "@/lib/query-provider";
@@ -17,9 +19,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" suppressHydrationWarning className="h-full antialiased">
       <body className="min-h-full flex flex-col">
-        <ThemeProvider nonce={nonce} attribute="class" defaultTheme="system" enableSystem>
+        <ThemeProvider nonce={nonce} attribute="class" storageKey="synqonix-theme-v2" defaultTheme="light" enableSystem={false}>
           <QueryProvider>
             <AuthProvider>{children}</AuthProvider>
+            <Toaster />
+            <DialogHost />
           </QueryProvider>
         </ThemeProvider>
       </body>

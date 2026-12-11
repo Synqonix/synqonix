@@ -1,5 +1,7 @@
 "use client";
 
+import { onConfirm } from "@/components/ui/dialogs";
+import { X } from "lucide-react";
 import { useState } from "react";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
@@ -16,7 +18,7 @@ function Progress({ done, total, label }: { done: number; total: number; label: 
   return (
     <div className="flex items-center gap-3">
       <div className="h-1.5 flex-1 overflow-hidden rounded bg-muted" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-        <div className="h-full bg-green-500" style={{ width: `${pct}%` }} />
+        <div className="h-full bg-success" style={{ width: `${pct}%` }} />
       </div>
       <span className="text-xs text-muted-foreground">{done}/{total} done</span>
     </div>
@@ -98,7 +100,7 @@ function Releases() {
                   {project.canManage && r.status !== "RELEASED" && (
                     <Button size="sm" variant="ghost" onClick={() => void api.PATCH("/api/v1/workspaces/{workspaceId}/projects/{projectId}/releases/{releaseId}", { params: { path: { ...path, releaseId: r.id } }, body: { status: r.status === "ARCHIVED" ? "UNRELEASED" : "ARCHIVED" } }).then(reload)}>{r.status === "ARCHIVED" ? "Unarchive" : "Archive"}</Button>
                   )}
-                  {project.canManage && <Button size="sm" variant="ghost" aria-label={`Delete ${r.name}`} onClick={() => confirm(`Delete release ${r.name}? Tasks keep existing but lose this fix version.`) && void api.DELETE("/api/v1/workspaces/{workspaceId}/projects/{projectId}/releases/{releaseId}", { params: { path: { ...path, releaseId: r.id } } }).then(reload)}>✕</Button>}
+                  {project.canManage && <Button size="sm" variant="ghost" aria-label={`Delete ${r.name}`} onClick={() => onConfirm(`Delete release ${r.name}? Tasks keep existing but lose this fix version.`, () => api.DELETE("/api/v1/workspaces/{workspaceId}/projects/{projectId}/releases/{releaseId}", { params: { path: { ...path, releaseId: r.id } } }).then(reload))}><X className="size-4" aria-hidden /></Button>}
                 </div>
               </div>
               <Progress done={r.counts.done} total={r.counts.total} label={`${r.name} progress`} />
@@ -168,7 +170,7 @@ function Milestones() {
                 {project.canManage && (
                   <div className="flex gap-2">
                     <Button size="sm" variant="outline" onClick={() => void api.PATCH("/api/v1/workspaces/{workspaceId}/projects/{projectId}/milestones/{milestoneId}", { params: { path: { ...path, milestoneId: m.id } }, body: { closed: !m.closedAt } }).then(reload)}>{m.closedAt ? "Reopen" : "Close"}</Button>
-                    <Button size="sm" variant="ghost" aria-label={`Delete ${m.name}`} onClick={() => confirm(`Delete milestone ${m.name}?`) && void api.DELETE("/api/v1/workspaces/{workspaceId}/projects/{projectId}/milestones/{milestoneId}", { params: { path: { ...path, milestoneId: m.id } } }).then(reload)}>✕</Button>
+                    <Button size="sm" variant="ghost" aria-label={`Delete ${m.name}`} onClick={() => onConfirm(`Delete milestone ${m.name}?`, () => api.DELETE("/api/v1/workspaces/{workspaceId}/projects/{projectId}/milestones/{milestoneId}", { params: { path: { ...path, milestoneId: m.id } } }).then(reload))}><X className="size-4" aria-hidden /></Button>
                   </div>
                 )}
               </div>

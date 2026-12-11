@@ -68,6 +68,8 @@ export class TaskDto {
   status: TaskStatusDto;
   priority: TaskPriority;
   assignees: TaskUserDto[];
+  /** The team the task is assigned to, if any. */
+  team: NamedRefDto | null;
   labels: TaskLabelDto[];
   reporterId: string | null;
   sprint: SprintRefDto | null;

@@ -1,5 +1,6 @@
 "use client";
 
+import { onConfirm } from "@/components/ui/dialogs";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert, Card, Field, Input, Select } from "@/components/ui/form";
@@ -100,7 +101,7 @@ export function AutomationCard({ project }: { project: Project }) {
                 {actions.length > 1 && <button type="button" aria-label={`Remove action ${i + 1}`} className="text-muted-foreground hover:text-foreground" onClick={() => setActions((all) => all.filter((_, j) => j !== i))}>×</button>}
               </div>
             ))}
-            {actions.length < 5 && <button type="button" className="w-fit text-xs text-primary hover:underline" onClick={() => setActions((all) => [...all, { type: "COMMENT", value: "" }])}>+ Add another action</button>}
+            {actions.length < 5 && <button type="button" className="w-fit text-xs text-link hover:underline" onClick={() => setActions((all) => [...all, { type: "COMMENT", value: "" }])}>+ Add another action</button>}
           </fieldset>
           <div><Button type="submit" size="sm">Save rule</Button></div>
         </form>
@@ -118,11 +119,11 @@ export function AutomationCard({ project }: { project: Project }) {
               {project.canManage && (
                 <span className="flex items-center gap-2">
                   <Button size="sm" variant="outline" onClick={() => void act(api.PATCH("/api/v1/workspaces/{workspaceId}/projects/{projectId}/automations/{ruleId}", { params: { path: { ...path, ruleId: r.id } }, body: { enabled: !r.enabled } }))}>{r.enabled ? "Turn off" : "Turn on"}</Button>
-                  <button aria-label={`Delete rule ${r.name}`} className="text-muted-foreground hover:text-foreground" onClick={() => confirm(`Delete the rule "${r.name}"?`) && void act(api.DELETE("/api/v1/workspaces/{workspaceId}/projects/{projectId}/automations/{ruleId}", { params: { path: { ...path, ruleId: r.id } } }))}>×</button>
+                  <button aria-label={`Delete rule ${r.name}`} className="text-muted-foreground hover:text-foreground" onClick={() => onConfirm(`Delete the rule "${r.name}"?`, () => act(api.DELETE("/api/v1/workspaces/{workspaceId}/projects/{projectId}/automations/{ruleId}", { params: { path: { ...path, ruleId: r.id } } })))}>×</button>
                 </span>
               )}
             </div>
-            {r.lastError && <p className="text-xs text-red-600">Last problem: {r.lastError}</p>}
+            {r.lastError && <p className="text-xs text-danger-text">Last problem: {r.lastError}</p>}
           </li>
         ))}
       </ul>

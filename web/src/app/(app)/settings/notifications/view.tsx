@@ -118,7 +118,7 @@ export default function NotificationSettingsPage() {
         <div className="grid gap-3">
           {projects.data?.map((g) => g.projects.length > 0 && (
             <div key={g.workspace}>
-              <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{g.workspace}</h3>
+              <h3 className="mb-1 text-xs font-medium text-text-subtle">{g.workspace}</h3>
               <ul className="grid gap-1">
                 {g.projects.map((p) => (
                   <li key={p.id}>

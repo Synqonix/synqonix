@@ -19,5 +19,7 @@ export function mergeViewQuery(
   for (const [key, value] of Object.entries(explicit)) {
     if (key !== 'view' && value !== undefined) merged[key] = value;
   }
+  // Naming projects explicitly replaces the view's own project instead of clashing with it.
+  if (explicit.projectIds?.length && explicit.projectId === undefined) delete merged.projectId;
   return merged as ListTasksQueryDto;
 }

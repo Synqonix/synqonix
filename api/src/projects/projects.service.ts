@@ -10,7 +10,7 @@ import { ProjectAccessService } from './project-access.service.js';
 import { PROJECT_TEMPLATES } from './project-templates.js';
 import type {
   CreateLabelDto, CreateProjectDto, CreateStatusDto, LabelDto, ProjectDetailDto, ProjectDto,
-  ProjectMemberDto, SetProjectMemberDto, StatusDto, UpdateLabelDto, UpdateProjectDto, UpdateStatusDto,
+  ProjectMemberDto, ProjectTeamDto, SetProjectTeamDto, SetProjectMemberDto, StatusDto, UpdateLabelDto, UpdateProjectDto, UpdateStatusDto,
 } from './dto/project.dto.js';
 
 const isUniqueViolation = (e: unknown) => (e as { code?: string }).code === 'P2002';
@@ -184,6 +184,48 @@ export class ProjectsService {
     const res = await this.prisma.projectMember.deleteMany({ where: { projectId, userId } });
     if (res.count === 0) throw new NotFoundException('Project member not found');
     await this.events.emitAsync(ProjectEvents.memberChanged, { workspaceId: m.workspaceId, projectId, userId, role: null });
+  }
+
+  // ---------- project teams ----------
+
+  /** Everyone in a team added to the project gets that role, unless they were given another one directly. */
+  async listTeams(m: Membership, projectId: string): Promise<ProjectTeamDto[]> {
+    await this.access.load(m, projectId);
+    const rows = await this.prisma.projectTeam.findMany({
+      where: { projectId }, include: { team: { include: { _count: { select: { members: true } } } } }, orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((r) => ({ teamId: r.teamId, name: r.team.name, memberCount: r.team._count.members, role: r.role }));
+  }
+
+  async setTeam(m: Membership, projectId: string, dto: SetProjectTeamDto): Promise<ProjectTeamDto[]> {
+    await this.access.load(m, projectId, { manage: true });
+    const team = await this.prisma.team.findFirst({ where: { id: dto.teamId, workspaceId: m.workspaceId } });
+    if (!team) throw new BadRequestException('Team not found in this workspace');
+    await this.prisma.projectTeam.upsert({
+      where: { projectId_teamId: { projectId, teamId: dto.teamId } },
+      create: { projectId, teamId: dto.teamId, role: dto.role },
+      update: { role: dto.role },
+    });
+    await this.audit.log({
+      workspaceId: m.workspaceId, actorId: m.userId, action: 'project.team_set',
+      entityType: 'project', entityId: projectId, metadata: { teamId: dto.teamId, role: dto.role },
+    });
+    return this.listTeams(m, projectId);
+  }
+
+  async removeTeam(m: Membership, projectId: string, teamId: string) {
+    await this.access.load(m, projectId, { manage: true });
+    const members = await this.prisma.teamMember.findMany({ where: { teamId }, select: { userId: true } });
+    const res = await this.prisma.projectTeam.deleteMany({ where: { projectId, teamId } });
+    if (res.count === 0) throw new NotFoundException('Team is not part of this project');
+    await this.audit.log({
+      workspaceId: m.workspaceId, actorId: m.userId, action: 'project.team_removed',
+      entityType: 'project', entityId: projectId, metadata: { teamId },
+    });
+    // Live connections re-check what each person can still see.
+    for (const { userId } of members) {
+      await this.events.emitAsync(ProjectEvents.memberChanged, { workspaceId: m.workspaceId, projectId, userId, role: null });
+    }
   }
 
   // ---------- statuses ----------

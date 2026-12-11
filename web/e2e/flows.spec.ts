@@ -180,6 +180,15 @@ test.describe("critical flows", () => {
     const link = page.getByRole("link", { name: /open it manually/i });
     await expect(link).toHaveAttribute("href", new RegExp(`^vscode://synqonix\\.synqonix/auth\\?token=sqx_.+&state=${"ab".repeat(16)}$`));
   });
+
+  test("with a challenge the editor link carries a one-time code, never the token, for any supported editor", async ({ page }) => {
+    const s = await seed("connect2");
+    await logIn(page, s.email);
+    await page.goto(`/connect/vscode?state=${"ab".repeat(16)}&challenge=${"cd".repeat(32)}&scheme=cursor`);
+    await page.getByRole("button", { name: "Connect Cursor" }).click();
+    const link = page.getByRole("link", { name: /open it manually/i });
+    await expect(link).toHaveAttribute("href", new RegExp(`^cursor://synqonix\\.synqonix/auth\\?code=[\\w-]+&state=${"ab".repeat(16)}$`));
+  });
 });
 
 test.describe("security headers", () => {

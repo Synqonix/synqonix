@@ -158,6 +158,24 @@ describe('Notifications (e2e)', () => {
       await http().get('/api/v1/notifications').expect(401);
     });
 
+    it('can be limited to some projects, while notifications without a project and chat mentions always stay', async () => {
+      const web = (await http().post(api('/projects')).set(alice.auth).send({ name: 'Web', key: 'WEB', template: 'SCRUM' }).expect(201)).body;
+      const a = await mkTask({ assigneeIds: [bob.id] });
+      const b = await mkTask({ assigneeIds: [bob.id] }, alice, web.id);
+      await until(async () => (await inbox(bob)).items.length >= 2);
+      // A direct-message style notification (no project) and a chat mention from a project we are not following.
+      await prisma.notification.createMany({ data: [
+        { userId: bob.id, workspaceId: ws, type: 'MENTIONED', title: 'No project', url: '/x', dedupeKey: 'np' },
+        { userId: bob.id, workspaceId: ws, projectId: web.id, type: 'CHAT_MENTION', title: 'Chat mention', url: '/y', dedupeKey: 'cm' },
+      ] });
+      const titles = async (qs: string) => (await inbox(bob, qs)).items.map((i) => `${i.type}:${i.taskKey ?? i.title}`).sort();
+      expect(await titles(`?projectIds=${project.id}`)).toEqual([`ASSIGNED:${a.key}`, 'CHAT_MENTION:Chat mention', 'MENTIONED:No project'].sort());
+      expect(await titles(`?projectIds=${project.id},${web.id}`)).toHaveLength(4);
+      expect(await titles(`?projectIds=${web.id}&unread=true`)).toEqual([`ASSIGNED:${b.key}`, 'CHAT_MENTION:Chat mention', 'MENTIONED:No project'].sort());
+      expect(await titles('')).toHaveLength(4);
+      await http().get(`/api/v1/notifications?projectIds=${Array.from({ length: 21 }, (_, i) => `p${i}`).join(',')}`).set(bob.auth).expect(400);
+    });
+
     it('hides snoozed notifications until their time, then brings them back as unread', async () => {
       await mkTask({ assigneeIds: [bob.id] });
       await until(async () => (await unread(bob)).count === 1);

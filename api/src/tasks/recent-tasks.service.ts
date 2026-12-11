@@ -32,10 +32,11 @@ export class RecentTasksService {
     if (cutoff) await this.prisma.recentTask.deleteMany({ where: { userId: m.userId, viewedAt: { lte: cutoff.viewedAt } } });
   }
 
-  async list(m: Membership, limit = 20): Promise<TaskListDto> {
+  /** `projectIds` limits the list to those projects; ones the caller cannot see never match. */
+  async list(m: Membership, limit = 20, projectIds?: string[]): Promise<TaskListDto> {
     const where = {
       userId: m.userId,
-      task: { project: { workspaceId: m.workspaceId, ...this.projects.visibleProjects(m) } },
+      task: { project: { workspaceId: m.workspaceId, ...this.projects.visibleProjects(m), ...(projectIds?.length ? { id: { in: projectIds } } : {}) } },
     };
     const [rows, total] = await Promise.all([
       this.prisma.recentTask.findMany({

@@ -98,8 +98,8 @@ export function ImportExport({ project, onImported }: { project: Project; onImpo
                 {result.rows.map((r) => (
                   <tr key={r.row}>
                     <td className="py-1 tabular-nums">{r.row}</td>
-                    <td className={cn(r.status === "error" && "text-red-600")}>{r.status}{r.key ? ` ${r.key}` : ""}</td>
-                    <td>{r.messages.map((m, i) => <div key={i} className={cn(m.level === "error" ? "text-red-600" : "text-muted-foreground")}>{m.text}</div>)}</td>
+                    <td className={cn(r.status === "error" && "text-danger-text")}>{r.status}{r.key ? ` ${r.key}` : ""}</td>
+                    <td>{r.messages.map((m, i) => <div key={i} className={cn(m.level === "error" ? "text-danger-text" : "text-muted-foreground")}>{m.text}</div>)}</td>
                   </tr>
                 ))}
               </tbody>

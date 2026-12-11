@@ -11,6 +11,7 @@ type Route = { method: 'get' | 'post' | 'put' | 'patch' | 'delete'; path: string
 const PUBLIC = new Set([
   'post /api/v1/auth/register', 'post /api/v1/auth/login', 'post /api/v1/auth/login/2fa', 'post /api/v1/auth/refresh', 'post /api/v1/auth/logout',
   'post /api/v1/auth/verify-email', 'post /api/v1/auth/resend-verification', 'post /api/v1/auth/forgot-password', 'post /api/v1/auth/reset-password',
+  'post /api/v1/auth/extension/exchange',
   'get /api/v1/invitations/{token}', 'get /api/v1/health', 'get /api/v1/health/live', 'get /api/v1/health/ready',
 ]);
 // POST /github/webhooks and GET /github/setup are public too, but hidden from the OpenAPI document

@@ -60,7 +60,7 @@ function SprintReport() {
           <>
             {burn.error && <Alert>{burn.error}</Alert>}
             {b && (
-              <Card className="grid gap-3">
+              <Card className="grid max-w-3xl gap-3">
                 <BurndownChart
                   now={now} start={startMs} end={endMs}
                   points={b.points.map((p) => ({ at: new Date(p.at).getTime(), scope: p.scopePoints, remaining: p.remainingPoints }))}

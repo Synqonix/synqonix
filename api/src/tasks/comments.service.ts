@@ -3,8 +3,8 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { Comment, Membership } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CommentDto } from './dto/details.dto.js';
-import { TaskEvents, type TaskEvent } from './events.js';
-import { extractMentionedUserIds } from './mentions.js';
+import { TaskEvents, touched, type TaskEvent } from './events.js';
+import { resolveMentionedUserIds } from './mentions.js';
 import { TaskAccessService } from './task-access.service.js';
 import { taskKey } from './task-ref.js';
 import { TaskSupportService } from './task-support.service.js';
@@ -34,7 +34,7 @@ export class CommentsService {
     m: Membership, task: { id: string; number: number }, project: Parameters<TaskSupportService['visibleUserIds']>[2],
     body: string, commentId: string, previouslyMentioned: string[],
   ) {
-    const wanted = extractMentionedUserIds(body).filter((id) => id !== m.userId && !previouslyMentioned.includes(id));
+    const wanted = (await resolveMentionedUserIds(this.prisma, m.workspaceId, body)).filter((id) => id !== m.userId && !previouslyMentioned.includes(id));
     const ids = await this.support.visibleUserIds(this.prisma, m.workspaceId, project, wanted);
     if (ids.length === 0) return;
     const event: TaskEvent = {
@@ -77,16 +77,18 @@ export class CommentsService {
     const next = body.trim();
     if (next === existing.body) return toDto(existing);
     const updated = await this.prisma.comment.update({ where: { id: commentId }, data: { body: next, editedAt: new Date() } });
-    await this.emitMentions(m, task, project, next, commentId, extractMentionedUserIds(existing.body));
+    touched(this.events, m, project, task, 'comments');
+    await this.emitMentions(m, task, project, next, commentId, await resolveMentionedUserIds(this.prisma, m.workspaceId, existing.body));
     return toDto(updated);
   }
 
   async remove(m: Membership, ref: string, commentId: string) {
-    const { task, manage } = await this.access.load(m, ref, { write: true });
+    const { task, project, manage } = await this.access.load(m, ref, { write: true });
     const existing = await this.loadComment(task.id, commentId);
     if (existing.authorId !== m.userId && !manage) {
       throw new ForbiddenException('Only the author or a project admin can delete this comment');
     }
     await this.prisma.comment.delete({ where: { id: commentId } });
+    touched(this.events, m, project, task, 'comments');
   }
 }

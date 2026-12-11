@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/ui/dialogs";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,7 @@ export function WorkspaceGithub() {
   }
 
   async function disconnect(id: string, account: string) {
-    if (!confirm(`Disconnect ${account}? Linked repositories and their GitHub history in Synqonix are removed. Uninstall the app on GitHub to stop its access completely.`)) return;
+    if (!(await confirmDialog(`Disconnect ${account}? Linked repositories and their GitHub history in Synqonix are removed. Uninstall the app on GitHub to stop its access completely.`))) return;
     const { error } = await api.DELETE("/api/v1/workspaces/{workspaceId}/github/installations/{installationId}", { params: { path: { ...path, installationId: id } } });
     setError(error ? errorMessage(error) : null);
     status.reload();

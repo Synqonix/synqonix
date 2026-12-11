@@ -1,5 +1,6 @@
 "use client";
 
+import * as Dialog from "@radix-ui/react-dialog";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect } from "react";
 import { TaskDetailView } from "@/components/tasks/task-detail";
@@ -41,11 +42,14 @@ export function TaskPanel({ taskRef, onClose, onChanged, onNavigate }: {
 }) {
   if (!taskRef) return null;
   return (
-    <>
-      <div className="fixed inset-0 z-30 bg-black/20" onClick={onClose} aria-hidden />
-      <aside role="dialog" aria-label="Task details" className="fixed inset-y-0 right-0 z-40 w-full max-w-2xl overflow-y-auto border-l border-border bg-background shadow-xl">
-        <TaskDetailView panel taskRef={taskRef} onClose={onClose} onChanged={onChanged} onNavigate={onNavigate} />
-      </aside>
-    </>
+    <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-30 bg-overlay" />
+        <Dialog.Content aria-label="Task details" aria-describedby={undefined} className="fixed inset-y-0 right-0 z-40 w-full max-w-2xl overflow-y-auto border-l border-border bg-background shadow-overlay focus:outline-none lg:inset-y-auto lg:bottom-1.5 lg:left-[20.75rem] lg:right-1.5 lg:top-[2.9rem] lg:w-auto lg:max-w-none lg:rounded-lg lg:border">
+          <Dialog.Title className="sr-only">Task details</Dialog.Title>
+          <TaskDetailView panel taskRef={taskRef} onClose={onClose} onChanged={onChanged} onNavigate={onNavigate} />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

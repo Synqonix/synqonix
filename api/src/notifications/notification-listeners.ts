@@ -7,11 +7,11 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import {
   TaskEvents, type TaskAssignedEvent, type TaskCommentedEvent, type TaskEventBase, type TaskMentionedEvent, type TaskStatusChangedEvent,
 } from '../tasks/events.js';
-import { extractMentionedUserIds } from '../tasks/mentions.js';
+import { resolveMentionedUserIds } from '../tasks/mentions.js';
 import { NotificationsService } from './notifications.service.js';
 
 const snippet = (text: string | null | undefined, max = 140) => {
-  const plain = (text ?? '').replace(/\[@([^\]]+)\]\(mention:[^)]+\)/g, '@$1').replace(/\s+/g, ' ').trim();
+  const plain = (text ?? '').replace(/\[@([^\]]+)\]\((?:mention|team):[^)]+\)/g, '@$1').replace(/\s+/g, ' ').trim();
   return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
 };
 
@@ -59,7 +59,7 @@ export class NotificationListeners {
     return this.safely('assignment', async () => {
       const task = await this.prisma.task.findUnique({ where: { id: e.taskId }, select: { title: true } });
       await this.notifications.notify({
-        ...this.base(e), type: 'ASSIGNED', userIds: e.assigneeIds, title: `${await this.actorName(e.actorId)} assigned you ${e.taskKey}`, body: task?.title,
+        ...this.base(e), type: 'ASSIGNED', userIds: e.assigneeIds, title: e.viaTeam ? `${await this.actorName(e.actorId)} assigned ${e.taskKey} to your team ${e.viaTeam}` : `${await this.actorName(e.actorId)} assigned you ${e.taskKey}`, body: task?.title,
       });
     });
   }
@@ -80,7 +80,7 @@ export class NotificationListeners {
       const [comment, { ids }] = await Promise.all([this.prisma.comment.findUnique({ where: { id: e.commentId } }), this.followers(e.taskId)]);
       if (!comment) return;
       // People mentioned in the comment get the more specific "mentioned" notification instead.
-      const mentioned = new Set(extractMentionedUserIds(comment.body));
+      const mentioned = new Set(await resolveMentionedUserIds(this.prisma, e.workspaceId, comment.body));
       await this.notifications.notify({
         ...this.base(e), type: 'COMMENTED', userIds: ids.filter((id) => !mentioned.has(id)),
         title: `${await this.actorName(e.actorId)} commented on ${e.taskKey}`, body: snippet(comment.body),

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { describeActivity, formatDate, isOverdue, mentionMarkdown, toDateInput } from "./tasks";
+import { describeActivity, formatDate, isOverdue, mentionMarkdown, teamMentionMarkdown, toDateInput } from "./tasks";
 
 const names = (id: string) => ({ u1: "Ann", u2: "Bob" })[id as "u1" | "u2"] ?? id;
 const act = (over: Record<string, unknown>) => ({ id: "1", actorId: "u1", type: "updated", field: null, from: null, to: null, createdAt: "", ...over }) as never;
@@ -22,4 +22,5 @@ it("formats dates and overdue state", () => {
 
 it("builds mention markdown without breaking the link", () => {
   expect(mentionMarkdown("Ann]ie", "u1")).toBe("[@Annie](mention:u1)");
+  expect(teamMentionMarkdown("Back]end", "t1")).toBe("[@Backend](team:t1)");
 });

@@ -4,7 +4,7 @@ import type { Channel, Membership, Prisma } from '../generated/prisma/client.js'
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProjectAccessService } from '../projects/project-access.service.js';
 import type { TaskRefDto } from '../tasks/dto/task-response.dto.js';
-import { extractMentionedUserIds } from '../tasks/mentions.js';
+import { resolveMentionedUserIds } from '../tasks/mentions.js';
 import { StorageService } from '../storage/storage.service.js';
 import { TaskAccessService } from '../tasks/task-access.service.js';
 import { refInclude, toRefDto } from '../tasks/task-mapper.js';
@@ -200,7 +200,7 @@ export class MessagesService {
       if (parent.parentId) throw new BadRequestException('Threads are one level deep: reply to the first message');
     }
 
-    const mentioned = (await this.access.viewerIds(channel, extractMentionedUserIds(body))).filter((id) => id !== m.userId);
+    const mentioned = (await this.access.viewerIds(channel, await resolveMentionedUserIds(this.prisma, m.workspaceId, body))).filter((id) => id !== m.userId);
     const linkedTasks = await this.resolveKeys(m, extractTaskKeys(body));
 
     const { id, joined } = await this.prisma.$transaction(async (tx) => {
@@ -256,7 +256,7 @@ export class MessagesService {
     if (body === message.body) return (await this.build([message], m))[0];
 
     const previous = new Set((await this.prisma.messageMention.findMany({ where: { messageId } })).map((r) => r.userId));
-    const mentioned = (await this.access.viewerIds(access.channel, extractMentionedUserIds(body))).filter((id) => id !== m.userId);
+    const mentioned = (await this.access.viewerIds(access.channel, await resolveMentionedUserIds(this.prisma, m.workspaceId, body))).filter((id) => id !== m.userId);
     const linked = await this.resolveKeys(m, extractTaskKeys(body));
 
     await this.prisma.$transaction(async (tx) => {

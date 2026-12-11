@@ -22,7 +22,7 @@ export function VerifyEmailBanner() {
         <span>Please verify your email address ({user.email}).</span>
         <Button size="sm" variant="outline" onClick={() => void resend()}>Resend email</Button>
       </div>
-      {msg && <p className={msg.ok ? "mt-2 text-green-600" : "mt-2 text-red-600"}>{msg.text}</p>}
+      {msg && <p className={msg.ok ? "mt-2 text-success-text" : "mt-2 text-danger-text"}>{msg.text}</p>}
     </Alert>
   );
 }

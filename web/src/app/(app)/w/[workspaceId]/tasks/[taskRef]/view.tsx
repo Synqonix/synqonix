@@ -9,7 +9,7 @@ export default function TaskPage() {
   const router = useRouter();
   return (
     <div className="grid gap-4">
-      <Link href={`/w/${workspaceId}`} className="text-sm text-muted-foreground hover:text-foreground">← Projects</Link>
+      <Link href={`/w/${workspaceId}/projects`} className="text-sm text-muted-foreground hover:text-foreground">← Projects</Link>
       <TaskDetailView
         taskRef={decodeURIComponent(taskRef)}
         onNavigate={(key) => router.push(`/w/${workspaceId}/tasks/${key}`)}

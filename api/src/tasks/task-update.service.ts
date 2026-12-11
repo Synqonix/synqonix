@@ -6,7 +6,7 @@ import { POSITION_STEP } from './ranking.js';
 import type { UpdateTaskDto } from './dto/task.dto.js';
 import { hierarchyError, validParentTypes } from './hierarchy.js';
 import { TaskEvents, type TaskEvent } from './events.js';
-import { extractMentionedUserIds } from './mentions.js';
+import { resolveMentionedUserIds } from './mentions.js';
 import { TaskSupportService } from './task-support.service.js';
 import { taskKey } from './task-ref.js';
 
@@ -66,7 +66,8 @@ export class TaskUpdateService {
       if (next !== task.description) {
         data.description = next;
         entries.push({ type: 'updated', field: 'description' });
-        const added = extractMentionedUserIds(next).filter((id) => !extractMentionedUserIds(task.description).includes(id));
+        const before = await resolveMentionedUserIds(this.prisma, m.workspaceId, task.description);
+        const added = (await resolveMentionedUserIds(this.prisma, m.workspaceId, next)).filter((id) => !before.includes(id));
         await this.pushMentions(events, base, project, m.workspaceId, added, 'description');
       }
     }
@@ -193,6 +194,14 @@ export class TaskUpdateService {
         entries.push({ type: 'updated', field: 'assignees', from: prev, to: next });
         if (added.length) events.push({ name: TaskEvents.assigned, payload: { ...base, assigneeIds: added } });
       }
+    }
+
+    if (dto.teamId !== undefined && dto.teamId !== task.teamId) {
+      const team = dto.teamId ? await this.support.assertTeam(tx, m.workspaceId, dto.teamId) : null;
+      const before = task.teamId ? await tx.team.findUnique({ where: { id: task.teamId }, select: { name: true } }) : null;
+      data.team = team ? { connect: { id: team.id } } : { disconnect: true };
+      entries.push({ type: 'updated', field: 'team', from: before?.name ?? null, to: team?.name ?? null });
+      if (team?.members.length) events.push({ name: TaskEvents.assigned, payload: { ...base, assigneeIds: team.members.map((x) => x.userId), viaTeam: team.name } });
     }
 
     if (dto.labelIds !== undefined) {

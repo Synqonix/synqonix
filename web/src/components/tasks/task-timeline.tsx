@@ -1,10 +1,13 @@
 "use client";
 
+import { useMentionables } from "@/components/workspace/use-mentionables";
+import { onConfirm } from "@/components/ui/dialogs";
+import { Section } from "@/components/tasks/task-sections";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/form";
 import { Markdown } from "@/components/markdown";
-import { MarkdownEditor } from "@/components/markdown-editor";
+import { RichEditor } from "@/components/rich-editor";
 import { Avatar } from "@/components/tasks/badges";
 import { useWorkspace } from "@/components/workspace/workspace-context";
 import { api, errorMessage } from "@/lib/api/client";
@@ -17,7 +20,8 @@ const when = (iso: string) => new Date(iso).toLocaleString();
 
 /** Comments and field history, interleaved chronologically, plus the comment composer. */
 export function Timeline({ task, ws, canManage, version }: { task: TaskDetail; ws: string; canManage: boolean; version: number }) {
-  const { members, memberName } = useWorkspace();
+  const { memberName } = useWorkspace();
+  const mentionables = useMentionables();
   const { user } = useAuth();
   const path = { workspaceId: ws, taskId: task.id };
   const comments = useQuery(["/api/v1/workspaces/{workspaceId}/tasks/{taskId}/comments", "components/tasks/task-timeline:0", task.id, version], () => api.GET("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/comments", { params: { path } }));
@@ -56,32 +60,31 @@ export function Timeline({ task, ws, canManage, version }: { task: TaskDetail; w
   }
 
   return (
-    <section className="grid gap-3">
-      <h3 className="text-sm font-medium">Activity</h3>
+    <Section title="Activity">
       {error && <Alert>{error}</Alert>}
-      <ol className="grid gap-3">
+      <ol className="grid gap-4">
         {items.map((it) =>
           it.kind === "activity" ? (
-            <li key={it.id} className="flex gap-2 text-xs text-muted-foreground">
+            <li key={it.id} className="flex items-center gap-2.5 text-xs text-muted-foreground">
               <Avatar name={it.a.actorId ? memberName(it.a.actorId) : it.a.type === "automation" ? "Automation" : "GitHub"} />
-              <span className="pt-1"><strong className="font-medium text-foreground">{it.a.actorId ? memberName(it.a.actorId) : it.a.type === "automation" ? "Automation" : "GitHub"}</strong> {describeActivity(it.a, memberName)} · {when(it.at)}</span>
+              <span className="min-w-0"><strong className="font-medium text-foreground">{it.a.actorId ? memberName(it.a.actorId) : it.a.type === "automation" ? "Automation" : "GitHub"}</strong> {describeActivity(it.a, memberName)} · {when(it.at)}</span>
             </li>
           ) : (
-            <li key={it.id} className="flex gap-2">
+            <li key={it.id} className="flex items-start gap-2.5">
               <Avatar name={memberName(it.c.authorId)} />
-              <div className="min-w-0 flex-1 rounded-md border border-border p-3">
+              <div className="min-w-0 flex-1 rounded-lg border border-border bg-surface p-3">
                 <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
                   <span><strong className="font-medium text-foreground">{memberName(it.c.authorId)}</strong> · {when(it.at)}{it.c.edited && " · edited"}</span>
                   {task.canEdit && (it.c.authorId === user?.id || canManage) && editing?.id !== it.id && (
                     <span className="flex gap-2">
-                      {it.c.authorId === user?.id && <button className="hover:text-foreground" onClick={() => setEditing({ id: it.id, body: it.c.body })}>Edit</button>}
-                      <button className="hover:text-foreground" onClick={() => confirm("Delete this comment?") && void api.DELETE("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/comments/{commentId}", { params: { path: { ...path, commentId: it.id } } }).then(reloadAll)}>Delete</button>
+                      {it.c.authorId === user?.id && <button className="rounded-sm transition-colors hover:text-foreground" onClick={() => setEditing({ id: it.id, body: it.c.body })}>Edit</button>}
+                      <button className="rounded-sm transition-colors hover:text-foreground" onClick={() => onConfirm("Delete this comment?", () => api.DELETE("/api/v1/workspaces/{workspaceId}/tasks/{taskId}/comments/{commentId}", { params: { path: { ...path, commentId: it.id } } }).then(reloadAll))}>Delete</button>
                     </span>
                   )}
                 </div>
                 {editing?.id === it.id ? (
                   <div className="grid gap-2">
-                    <MarkdownEditor value={editing.body} onChange={(body) => setEditing({ id: it.id, body })} people={members} rows={4} onSubmit={() => void saveEdit()} />
+                    <RichEditor value={editing.body} onChange={(body) => setEditing({ id: it.id, body })} people={mentionables} rows={4} onSubmit={() => void saveEdit()} />
                     <div className="flex gap-2">
                       <Button size="sm" onClick={() => void saveEdit()}>Save</Button>
                       <Button size="sm" variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
@@ -96,13 +99,15 @@ export function Timeline({ task, ws, canManage, version }: { task: TaskDetail; w
         )}
       </ol>
       {task.canEdit ? (
-        <div className="grid gap-2">
-          <MarkdownEditor id="new-comment" value={draft} onChange={setDraft} people={members} rows={3} placeholder="Leave a comment… (Ctrl+Enter to send)" onSubmit={() => void post()} />
-          <Button className="w-fit" size="sm" onClick={() => void post()} disabled={!draft.trim()}>Comment</Button>
+        <div className="sticky bottom-0 z-10 -mx-1 flex items-start gap-2.5 bg-background px-1 pb-3 pt-2">
+          <Avatar name={user?.name ?? ""} />
+          <div className="grid min-w-0 flex-1 gap-2">
+          <RichEditor id="new-comment" value={draft} onChange={setDraft} people={mentionables} rows={3} placeholder="Leave a comment" onSubmit={() => void post()} send={{ label: "Comment", disabled: !draft.trim(), onClick: () => void post() }} />
+          </div>
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">You have read-only access to this task.</p>
       )}
-    </section>
+    </Section>
   );
 }

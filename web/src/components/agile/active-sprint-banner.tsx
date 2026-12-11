@@ -28,7 +28,7 @@ export function ActiveSprintBanner() {
   if (!active) {
     return (
       <div className="rounded-md border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
-        No active sprint. <Link className="text-primary underline" href={`/w/${workspace.id}/projects/${project.id}/backlog`}>Plan and start one from the backlog.</Link>
+        No active sprint. <Link className="text-link underline" href={`/w/${workspace.id}/projects/${project.id}/backlog`}>Plan and start one from the backlog.</Link>
       </div>
     );
   }
@@ -49,7 +49,7 @@ export function ActiveSprintBanner() {
       </div>
       {active.goal && <p className="text-sm text-muted-foreground">Goal: {active.goal}</p>}
       <div className="h-1.5 overflow-hidden rounded bg-muted" role="progressbar" aria-label="Sprint progress" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
-        <div className="h-full bg-green-500" style={{ width: `${pct}%` }} />
+        <div className="h-full bg-success" style={{ width: `${pct}%` }} />
       </div>
       {completing && (
         <CompleteSprintDialog

@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/ui/dialogs";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert, Card, Field, Input, Select, Textarea } from "@/components/ui/form";
@@ -36,7 +37,7 @@ export function Templates({ project }: { project: Project }) {
   }
 
   async function remove(id: string, name: string) {
-    if (!confirm(`Delete the template "${name}"?`)) return;
+    if (!(await confirmDialog(`Delete the template "${name}"?`))) return;
     const { error } = await api.DELETE("/api/v1/workspaces/{workspaceId}/projects/{projectId}/templates/{templateId}", { params: { path: { ...path, templateId: id } } });
     setError(error ? errorMessage(error) : null);
     list.reload();
@@ -110,7 +111,7 @@ export function RecurringTasks({ project }: { project: Project }) {
   }
 
   async function remove(id: string, name: string) {
-    if (!confirm(`Delete "${name}"? Tasks it already created stay.`)) return;
+    if (!(await confirmDialog(`Delete "${name}"? Tasks it already created stay.`))) return;
     const { error } = await api.DELETE("/api/v1/workspaces/{workspaceId}/projects/{projectId}/recurring/{recurringId}", { params: { path: { ...path, recurringId: id } } });
     setError(error ? errorMessage(error) : null);
     list.reload();

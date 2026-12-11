@@ -8,7 +8,7 @@ import type { BulkChangesDto, CreateTaskDto, UpdateTaskDto } from './dto/task.dt
 import type { BulkResultDto, TaskDetailDto } from './dto/task-response.dto.js';
 import { hierarchyError } from './hierarchy.js';
 import { TaskEvents, type TaskEvent } from './events.js';
-import { extractMentionedUserIds } from './mentions.js';
+import { resolveMentionedUserIds } from './mentions.js';
 import { TaskAccessService } from './task-access.service.js';
 import { refInclude, summaryInclude, toRefDto } from './task-mapper.js';
 import { TaskSupportService } from './task-support.service.js';
@@ -54,6 +54,7 @@ export class TasksService {
 
       const status = await this.support.resolveStatus(tx, project.id, dto.statusId);
       const assigneeIds = await this.support.assertAssignees(tx, m.workspaceId, project, dto.assigneeIds ?? []);
+      const team = dto.teamId ? await this.support.assertTeam(tx, m.workspaceId, dto.teamId) : null;
       const labels = await this.support.assertLabels(tx, project.id, dto.labelIds ?? []);
       const defs = await this.support.customFieldDefs(tx, project.id);
       const custom = this.support.normalizeCustomInput(defs, dto.customFields ?? {});
@@ -86,6 +87,7 @@ export class TasksService {
           startDate: dto.startDate ? new Date(dto.startDate) : null,
           dueDate: dto.dueDate ? new Date(dto.dueDate) : null,
           parentId: parent?.id ?? null,
+          teamId: team?.id ?? null,
           sprintId: sprint?.id ?? null,
           releaseId: release?.id ?? null,
           milestoneId: milestone?.id ?? null,
@@ -104,17 +106,18 @@ export class TasksService {
       });
       await this.activity.record(tx, task.id, m.userId, [{ type: 'created' }]);
       if (sprint) await this.support.trackSprintChange(tx, task, null, sprint);
-      return task;
+      return { task, team };
     });
 
-    const key = taskKey(project.key, created.number);
-    const base = { workspaceId: m.workspaceId, projectId: project.id, taskId: created.id, taskKey: key, actorId: m.userId };
+    const key = taskKey(project.key, created.task.number);
+    const base = { workspaceId: m.workspaceId, projectId: project.id, taskId: created.task.id, taskKey: key, actorId: m.userId };
     events.push({ name: TaskEvents.created, payload: base });
-    if (created.sprintId) events.push({ name: TaskEvents.updated, payload: { ...base, fields: ['sprint'], sprintIds: [created.sprintId] } });
+    if (created.task.sprintId) events.push({ name: TaskEvents.updated, payload: { ...base, fields: ['sprint'], sprintIds: [created.task.sprintId] } });
+    if (created.team?.members.length) events.push({ name: TaskEvents.assigned, payload: { ...base, assigneeIds: created.team.members.map((x) => x.userId), viaTeam: created.team.name } });
     if (dto.assigneeIds?.length) events.push({ name: TaskEvents.assigned, payload: { ...base, assigneeIds: [...new Set(dto.assigneeIds)] } });
-    await this.updates.pushMentions(events, base, project, m.workspaceId, extractMentionedUserIds(dto.description), 'description');
+    await this.updates.pushMentions(events, base, project, m.workspaceId, await resolveMentionedUserIds(this.prisma, m.workspaceId, dto.description), 'description');
     if (!opts.silent) this.emit(events);
-    return this.detail(m, created.id);
+    return this.detail(m, created.task.id);
   }
 
   // ---------- read ----------

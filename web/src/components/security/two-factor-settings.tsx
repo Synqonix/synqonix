@@ -122,7 +122,7 @@ export function TwoFactorSettings() {
           <form onSubmit={confirm} className="grid gap-3">
             <p className="text-sm">Scan this code with your authenticator app, then enter the six-digit code it shows.</p>
             {/* eslint-disable-next-line @next/next/no-img-element -- a generated data: URL, nothing to optimise */}
-            <img src={setup.qr} alt="QR code for your authenticator app" width={192} height={192} className="rounded-md border border-border bg-white" />
+            <img src={setup.qr} alt="QR code for your authenticator app" width={192} height={192} className="rounded-md border border-border" style={{ background: "#fff" }} />
             <p className="text-xs text-muted-foreground">
               Can&apos;t scan? Enter this key: <code className="break-all font-mono">{setup.secret}</code>
             </p>

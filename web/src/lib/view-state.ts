@@ -2,7 +2,7 @@ import type { Schemas } from "@/lib/api/client";
 import type { TaskPriority, TaskType } from "@/lib/tasks";
 
 export type Layout = "list" | "board" | "calendar" | "timeline";
-export type Swimlane = "none" | "assignee" | "priority" | "epic";
+export type Swimlane = "none" | "assignee" | "priority" | "epic" | "team";
 export type SortField = "createdAt" | "updatedAt" | "dueDate" | "startDate" | "priority" | "number" | "position" | "title";
 
 export const LAYOUTS: { value: Layout; label: string }[] = [

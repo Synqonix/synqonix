@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ProjectAccessService } from '../projects/project-access.service.js';
 import { taskKey } from '../tasks/task-ref.js';
 import type {
-  CreatedResolvedDto, CumulativeFlowDto, OverdueTaskDto, TimeReportDto, WorkloadRowDto, WorkspaceOverviewDto,
+  CreatedResolvedDto, CumulativeFlowDto, OverdueTaskDto, TeamWorkloadRowDto, TimeReportDto, WorkloadRowDto, WorkspaceOverviewDto,
 } from './dto/insights.dto.js';
 import { bucketOf, bucketStarts, isoDay, lastDays, statusAt, type StatusChange } from './series.js';
 
@@ -118,6 +118,40 @@ export class InsightsService {
     return [...rows.values()].sort((a, b) => b.openTasks - a.openTasks || a.name.localeCompare(b.name));
   }
 
+  /** Open work and recent finishes of tasks assigned to a team as a whole. */
+  private async teamWorkloadFor(where: Prisma.TaskWhereInput, now: Date): Promise<TeamWorkloadRowDto[]> {
+    const [open, done] = await Promise.all([
+      this.prisma.task.findMany({
+        where: { AND: [where, { teamId: { not: null }, archivedAt: null, status: { category: { not: 'DONE' } }, type: { not: 'EPIC' } }] },
+        select: { teamId: true, estimate: true, dueDate: true },
+      }),
+      this.prisma.task.groupBy({
+        by: ['teamId'], _count: { _all: true },
+        where: { AND: [where, { teamId: { not: null }, completedAt: { gte: new Date(now.getTime() - 30 * DAY) } }] },
+      }),
+    ]);
+    const rows = new Map<string, TeamWorkloadRowDto>();
+    const row = (teamId: string) => {
+      if (!rows.has(teamId)) rows.set(teamId, { teamId, name: '', openTasks: 0, openPoints: 0, overdueTasks: 0, doneLast30Days: 0 });
+      return rows.get(teamId)!;
+    };
+    for (const t of open) {
+      const r = row(t.teamId!);
+      r.openTasks++;
+      r.openPoints = round1(r.openPoints + (t.estimate ?? 0));
+      if (t.dueDate && t.dueDate.getTime() < now.getTime()) r.overdueTasks++;
+    }
+    for (const d of done) row(d.teamId!).doneLast30Days = d._count._all;
+    const teams = rows.size ? await this.prisma.team.findMany({ where: { id: { in: [...rows.keys()] } }, select: { id: true, name: true } }) : [];
+    for (const t of teams) rows.get(t.id)!.name = t.name;
+    return [...rows.values()].sort((a, b) => b.openTasks - a.openTasks || a.name.localeCompare(b.name));
+  }
+
+  async teamWorkload(m: Membership, projectId: string, now = new Date()): Promise<TeamWorkloadRowDto[]> {
+    await this.projects.load(m, projectId);
+    return this.teamWorkloadFor({ projectId }, now);
+  }
+
   async workload(m: Membership, projectId: string, now = new Date()): Promise<WorkloadRowDto[]> {
     await this.projects.load(m, projectId);
     return this.workloadFor({ projectId }, now);
@@ -195,6 +229,7 @@ export class InsightsService {
     }));
     return {
       projects: rows, workload: await this.workloadFor({ projectId: { in: ids } }, now),
+      teamWorkload: await this.teamWorkloadFor({ projectId: { in: ids } }, now),
       totalOpen: rows.reduce((n, p) => n + p.open, 0), totalOverdue: rows.reduce((n, p) => n + p.overdue, 0),
     };
   }

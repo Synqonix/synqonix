@@ -1,5 +1,7 @@
 "use client";
 
+import { confirmDialog } from "@/components/ui/dialogs";
+import { X } from "lucide-react";
 import {
   DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCorners, useDroppable, useSensor, useSensors,
   type DragEndEvent, type DragOverEvent, type DragStartEvent,
@@ -114,7 +116,7 @@ function SprintHeader({ sprint, unit, canManage, hasActive, onStart, onComplete,
         <Badge>{sprint.state.toLowerCase()}</Badge>
         {sprint.startDate && sprint.endDate && <span className="text-xs text-muted-foreground">{formatDate(sprint.startDate)} – {formatDate(sprint.endDate)}</span>}
         <span className="text-xs text-muted-foreground">{sprint.stats.taskCount} issues</span>
-        <span data-testid={`points-${sprint.name}`} className={cn("rounded-full px-2 py-0.5 text-xs", over ? "bg-red-500/15 font-semibold text-red-600" : "bg-muted text-muted-foreground")} title={sprint.capacity !== null ? `Capacity ${sprint.capacity}` : undefined}>
+        <span data-testid={`points-${sprint.name}`} className={cn("rounded-full px-2 py-0.5 text-xs", over ? "bg-danger-soft font-semibold text-danger-text" : "bg-muted text-muted-foreground")} title={sprint.capacity !== null ? `Capacity ${sprint.capacity}` : undefined}>
           {formatTotal(sprint.stats.points, unit)}{sprint.capacity !== null && ` / ${sprint.capacity}`}
         </span>
         {sprint.goal && <span className="truncate text-xs italic text-muted-foreground">{sprint.goal}</span>}
@@ -124,7 +126,7 @@ function SprintHeader({ sprint, unit, canManage, hasActive, onStart, onComplete,
           {sprint.state === "PLANNED" && <Button size="sm" variant="outline" disabled={hasActive} title={hasActive ? "Complete the active sprint first" : undefined} onClick={onStart}>Start sprint</Button>}
           {sprint.state === "ACTIVE" && <Button size="sm" variant="outline" onClick={onComplete}>Complete sprint</Button>}
           <Button size="sm" variant="ghost" onClick={onEdit}>Edit</Button>
-          {sprint.state === "PLANNED" && <Button size="sm" variant="ghost" aria-label={`Delete ${sprint.name}`} onClick={onDelete}>✕</Button>}
+          {sprint.state === "PLANNED" && <Button size="sm" variant="ghost" aria-label={`Delete ${sprint.name}`} onClick={onDelete}><X className="size-4" aria-hidden /></Button>}
         </div>
       )}
     </div>
@@ -234,7 +236,7 @@ export function BacklogView() {
   }
 
   async function deleteSprint(s: Sprint) {
-    if (!confirm(`Delete ${s.name}? Its issues return to the backlog.`)) return;
+    if (!(await confirmDialog(`Delete ${s.name}? Its issues return to the backlog.`))) return;
     const { error } = await api.DELETE("/api/v1/workspaces/{workspaceId}/projects/{projectId}/sprints/{sprintId}", { params: { path: { workspaceId: ws, projectId: project.id, sprintId: s.id } } });
     setError(error ? errorMessage(error) : null);
     query.reload();
@@ -280,7 +282,7 @@ export function BacklogView() {
   };
 
   return (
-    <div className="grid gap-4">
+    <div className="synqonix-backlog grid gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <Input aria-label="Search backlog" placeholder="Search issues…" value={q} onChange={(e) => setQ(e.target.value)} className="w-56" />
         <Select aria-label="Filter by epic" value={epic} onChange={(e) => setEpic(e.target.value)}>
@@ -347,7 +349,7 @@ export function BacklogView() {
           </Section>
         </div>
         <DragOverlay>
-          {activeTask ? <div className="rounded border border-primary bg-background px-3 py-2 text-sm shadow-lg">{activeTask.key} {activeTask.title}</div> : null}
+          {activeTask ? <div className="rounded border border-primary bg-background px-3 py-2 text-sm shadow-menu">{activeTask.key} {activeTask.title}</div> : null}
         </DragOverlay>
       </DndContext>
 

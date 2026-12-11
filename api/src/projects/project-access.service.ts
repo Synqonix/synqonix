@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import type { Membership, Prisma, Project, ProjectMember } from '../generated/prisma/client.js';
 import { isWorkspaceAdmin } from '../permissions/permissions.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { projectMemberRows } from './project-roles.js';
 
 export interface ProjectAccess {
   project: Project;
@@ -16,8 +17,9 @@ export interface ProjectAccess {
 export class ProjectAccessService {
   constructor(private readonly prisma: PrismaService) {}
 
-  projectRole(projectId: string, userId: string): Promise<ProjectMember | null> {
-    return this.prisma.projectMember.findUnique({ where: { projectId_userId: { projectId, userId } } });
+  /** The person's role in the project, given directly or through a team. */
+  async projectRole(projectId: string, userId: string): Promise<ProjectMember | null> {
+    return (await projectMemberRows(this.prisma, projectId, [userId]))[0] ?? null;
   }
 
   canView(m: Membership, project: Project, pm: ProjectMember | null) {
@@ -41,7 +43,14 @@ export class ProjectAccessService {
   visibleProjects(m: Membership): Prisma.ProjectWhereInput {
     return isWorkspaceAdmin(m.role)
       ? {}
-      : { OR: [{ visibility: 'WORKSPACE' }, { leadId: m.userId }, { members: { some: { userId: m.userId } } }] };
+      : {
+          OR: [
+            { visibility: 'WORKSPACE' },
+            { leadId: m.userId },
+            { members: { some: { userId: m.userId } } },
+            { teams: { some: { team: { members: { some: { userId: m.userId } } } } } },
+          ],
+        };
   }
 
   /** Loads a project the caller may see (404 otherwise, so private projects stay hidden). */

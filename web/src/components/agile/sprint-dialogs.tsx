@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
 import { Alert, Field, Input, Select } from "@/components/ui/form";
 import { api, errorMessage, type Schemas } from "@/lib/api/client";
 
@@ -10,17 +11,6 @@ type Sprint = Schemas["SprintDto"];
 const dayStart = (d: string) => new Date(`${d}T00:00:00.000Z`).toISOString();
 const dayEnd = (d: string) => new Date(`${d}T23:59:59.000Z`).toISOString();
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
-
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 p-4 pt-24" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-label={title} className="grid w-full max-w-md gap-4 rounded-lg border border-border bg-background p-5 shadow-xl">
-        <h2 className="font-medium">{title}</h2>
-        {children}
-      </div>
-    </div>
-  );
-}
 
 /** Start a planned sprint: pick its dates and capacity. */
 export function StartSprintDialog({ workspaceId, projectId, sprint, defaultDays, onClose, onDone }: {

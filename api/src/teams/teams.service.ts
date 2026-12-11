@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AuditService } from '../audit/audit.service.js';
+import { ProjectEvents } from '../channels/events.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateTeamDto, TeamDto, UpdateTeamDto } from './dto/team.dto.js';
@@ -17,7 +19,17 @@ export class TeamsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly events: EventEmitter2,
   ) {}
+
+  /** People who lose access to projects the team opened for them; live connections re-check what they may still see. */
+  private async revalidate(workspaceId: string, teamId: string, userIds: string[]) {
+    if (userIds.length === 0) return;
+    const projects = await this.prisma.projectTeam.findMany({ where: { teamId }, select: { projectId: true } });
+    for (const { projectId } of projects) {
+      for (const userId of userIds) await this.events.emitAsync(ProjectEvents.memberChanged, { workspaceId, projectId, userId, role: null });
+    }
+  }
 
   async list(workspaceId: string): Promise<TeamDto[]> {
     const rows = await this.prisma.team.findMany({ where: { workspaceId }, include, orderBy: { name: 'asc' } });
@@ -73,8 +85,12 @@ export class TeamsService {
   }
 
   async remove(workspaceId: string, actorId: string, id: string) {
-    await this.find(workspaceId, id);
+    const team = await this.find(workspaceId, id);
+    const projects = await this.prisma.projectTeam.findMany({ where: { teamId: id }, select: { projectId: true } });
     await this.prisma.team.delete({ where: { id } });
+    for (const { projectId } of projects) {
+      for (const mem of team.members) await this.events.emitAsync(ProjectEvents.memberChanged, { workspaceId, projectId, userId: mem.userId, role: null });
+    }
     await this.audit.log({ workspaceId, actorId, action: 'team.deleted', entityType: 'team', entityId: id });
   }
 
@@ -96,5 +112,6 @@ export class TeamsService {
     await this.find(workspaceId, id);
     const res = await this.prisma.teamMember.deleteMany({ where: { teamId: id, userId } });
     if (res.count === 0) throw new NotFoundException('Team member not found');
+    await this.revalidate(workspaceId, id, [userId]);
   }
 }

@@ -12,10 +12,10 @@ export const TASK_TYPES: { value: TaskType; label: string; icon: string }[] = [
 ];
 
 export const PRIORITIES: { value: TaskPriority; label: string; className: string }[] = [
-  { value: "URGENT", label: "Urgent", className: "text-red-600 dark:text-red-400" },
-  { value: "HIGH", label: "High", className: "text-orange-600 dark:text-orange-400" },
-  { value: "MEDIUM", label: "Medium", className: "text-yellow-600 dark:text-yellow-400" },
-  { value: "LOW", label: "Low", className: "text-blue-600 dark:text-blue-400" },
+  { value: "URGENT", label: "Urgent", className: "text-danger-text" },
+  { value: "HIGH", label: "High", className: "text-warning-text" },
+  { value: "MEDIUM", label: "Medium", className: "text-warning-text" },
+  { value: "LOW", label: "Low", className: "text-info-text" },
   { value: "NONE", label: "No priority", className: "text-muted-foreground" },
 ];
 
@@ -35,6 +35,8 @@ export const isOverdue = (iso: string | null | undefined, done: boolean) =>
 
 /** Markdown mention for a teammate; the API turns these into `task.mentioned` events. */
 export const mentionMarkdown = (name: string, userId: string) => `[@${name.replace(/[\]\n]/g, "")}](mention:${userId})`;
+/** Markdown mention for a whole team; the API notifies each member. */
+export const teamMentionMarkdown = (name: string, teamId: string) => `[@${name.replace(/[\]\n]/g, "")}](team:${teamId})`;
 
 type Activity = Schemas["ActivityDto"];
 

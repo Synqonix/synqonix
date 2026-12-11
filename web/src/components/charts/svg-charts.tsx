@@ -8,7 +8,7 @@ const M = { top: 16, right: 16, bottom: 32, left: 40 };
 
 const css = {
   grid: "stroke-border",
-  axis: "fill-muted-foreground text-[11px]",
+  axis: "fill-muted-foreground text-micro",
 };
 
 export interface BurnPoint { at: number; scope: number; remaining: number }
@@ -36,14 +36,14 @@ export function BurndownChart({ points, ideal, start, end, now }: {
 
   return (
     <svg role="img" aria-label="Burndown chart" viewBox={`0 0 ${W} ${H}`} className="h-auto w-full">
-      {ticks(max).map((t) => (
-        <g key={t}>
+      {ticks(max).map((t, i) => (
+        <g key={`${t}-${i}`}>
           <line x1={M.left} x2={W - M.right} y1={y(t)} y2={y(t)} className={css.grid} />
           <text x={M.left - 6} y={y(t) + 4} textAnchor="end" className={css.axis}>{t}</text>
         </g>
       ))}
-      {xTicks.map((t) => (
-        <text key={t} x={x(t)} y={H - 10} textAnchor="middle" className={css.axis}>
+      {xTicks.map((t, i) => (
+        <text key={`${t}-${i}`} x={x(t)} y={H - 10} textAnchor="middle" className={css.axis}>
           {new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })}
         </text>
       ))}
@@ -67,8 +67,8 @@ export function BarChart({ groups, label }: { groups: BarGroup[]; label: string 
 
   return (
     <svg role="img" aria-label={label} viewBox={`0 0 ${W} ${H}`} className="h-auto w-full">
-      {ticks(max).map((t) => (
-        <g key={t}>
+      {ticks(max).map((t, i) => (
+        <g key={`${t}-${i}`}>
           <line x1={M.left} x2={W - M.right} y1={y(t)} y2={y(t)} className={css.grid} />
           <text x={M.left - 6} y={y(t) + 4} textAnchor="end" className={css.axis}>{t}</text>
         </g>
@@ -76,11 +76,11 @@ export function BarChart({ groups, label }: { groups: BarGroup[]; label: string 
       {groups.map((g, gi) => {
         const cx = M.left + slot * gi + slot / 2;
         return (
-          <g key={g.label}>
+          <g key={`g${gi}`}>
             {g.values.map((v, vi) => {
               const bx = cx - (barW * series) / 2 + barW * vi;
               return (
-                <g key={v.name}>
+                <g key={`${gi}-${vi}`}>
                   <rect x={bx} y={y(v.value)} width={barW - 2} height={Math.max(0, H - M.bottom - y(v.value))} className={v.className} rx={2}>
                     <title>{`${g.label} · ${v.name}: ${v.value}`}</title>
                   </rect>
@@ -98,8 +98,8 @@ export function BarChart({ groups, label }: { groups: BarGroup[]; label: string 
 export function Legend({ items }: { items: { label: string; className: string }[] }) {
   return (
     <ul className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-      {items.map((i) => (
-        <li key={i.label} className="flex items-center gap-1.5">
+      {items.map((i, idx) => (
+        <li key={`${i.label}-${idx}`} className="flex items-center gap-1.5">
           <span className={`inline-block h-2.5 w-2.5 rounded-sm ${i.className}`} />{i.label}
         </li>
       ))}
@@ -124,8 +124,8 @@ export function StackedAreaChart({ labels, series, label }: {
 
   return (
     <svg role="img" aria-label={label} viewBox={`0 0 ${W} ${H}`} className="h-auto w-full">
-      {ticks(max).map((t) => (
-        <g key={t}>
+      {ticks(max).map((t, i) => (
+        <g key={`${t}-${i}`}>
           <line x1={M.left} x2={W - M.right} y1={y(t)} y2={y(t)} className={css.grid} />
           <text x={M.left - 6} y={y(t) + 4} textAnchor="end" className={css.axis}>{t}</text>
         </g>
@@ -135,7 +135,7 @@ export function StackedAreaChart({ labels, series, label }: {
           <title>{s.name}</title>
         </path>
       ))}
-      {labels.map((l, i) => show.has(i) && <text key={l} x={xs[i]} y={H - 10} textAnchor="middle" className={css.axis}>{l}</text>)}
+      {labels.map((l, i) => show.has(i) && <text key={`${l}-${i}`} x={xs[i]} y={H - 10} textAnchor="middle" className={css.axis}>{l}</text>)}
     </svg>
   );
 }

@@ -1,5 +1,8 @@
 "use client";
 
+import { Hash, Lock, MessageSquare, Users } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Badge } from "@/components/ui/form";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChannelSettingsDialog, MessageTaskDialog } from "@/components/chat/channel-dialogs";
 import { useChat, type ChatMessageEvent } from "@/components/chat/chat-provider";
@@ -172,16 +175,16 @@ export function ChannelView({ channel, onGone }: { channel: Channel; onGone: () 
   const dividerAt = topLevel.findIndex((m) => m.seq > firstUnreadAfter && m.author?.userId !== user?.id);
 
   return (
-    <section aria-label={`Conversation ${title}`} className="grid min-h-0 grid-cols-1 lg:grid-cols-[1fr_auto]">
+    <section aria-label={`Conversation ${title}`} className="grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)] lg:grid-cols-[1fr_auto]">
       <div className="flex min-h-0 min-w-0 flex-col">
-        <header className="flex items-center gap-3 border-b border-border px-4 py-2">
+        <header className="flex min-h-14 items-center gap-3 border-b border-border px-4 py-2">
           <div className="min-w-0 flex-1">
-            <h2 className="truncate font-medium">{channel.type === "DIRECT" ? title : `${channel.type === "PRIVATE" ? "🔒 " : "# "}${title}`}</h2>
+            <h2 className="flex items-center gap-1.5 truncate font-heading text-base font-medium">{channel.type === "DIRECT" ? null : channel.type === "PRIVATE" ? <Lock className="size-4 shrink-0 text-text-subtle" aria-label="Private channel" /> : <Hash className="size-4 shrink-0 text-text-subtle" aria-hidden />}<span className="truncate">{title}</span></h2>
             {channel.topic && <p className="truncate text-xs text-muted-foreground">{channel.topic}</p>}
           </div>
-          {channel.archived && <span className="rounded bg-muted px-2 py-0.5 text-xs">Archived</span>}
-          <Button size="sm" variant="outline" onClick={() => setShowSettings(true)}>
-            {channel.type === "DIRECT" ? "People" : `Details · ${channel.memberCount}`}
+          {channel.archived && <Badge>Archived</Badge>}
+          <Button size="sm" variant="secondary" onClick={() => setShowSettings(true)}>
+            <Users aria-hidden />{channel.type === "DIRECT" ? "People" : `Details · ${channel.memberCount}`}
           </Button>
         </header>
 
@@ -193,7 +196,7 @@ export function ChannelView({ channel, onGone }: { channel: Channel; onGone: () 
           {error && <div className="px-4"><Alert>{error}</Alert></div>}
           {hasOlder && <div className="flex justify-center py-2"><Button size="sm" variant="ghost" onClick={() => void loadOlder()}>Load earlier messages</Button></div>}
           {loading && <p className="px-4 text-sm text-muted-foreground">Loading messages…</p>}
-          {!loading && topLevel.length === 0 && !hasOlder && <p className="px-4 py-8 text-center text-sm text-muted-foreground">No messages yet. Say hello!</p>}
+          {!loading && topLevel.length === 0 && !hasOlder && <EmptyState icon={<MessageSquare />} title="No messages yet" className="py-16">Start the conversation. Say hello, or share what you are working on.</EmptyState>}
           {topLevel.map((m, i) => {
             const newDay = i === 0 || new Date(m.createdAt).toDateString() !== new Date(topLevel[i - 1].createdAt).toDateString();
             const showDivider = i === dividerAt;
@@ -205,8 +208,8 @@ export function ChannelView({ channel, onGone }: { channel: Channel; onGone: () 
                   </div>
                 )}
                 {showDivider && (
-                  <div role="separator" aria-label="New messages" className="my-2 flex items-center gap-3 px-4 text-xs font-medium text-red-600">
-                    <span className="h-px flex-1 bg-red-500/50" />New<span className="h-px flex-1 bg-red-500/50" />
+                  <div role="separator" aria-label="New messages" className="my-2 flex items-center gap-3 px-4 text-xs font-medium text-danger-text">
+                    <span className="h-px flex-1 bg-danger/50" />New<span className="h-px flex-1 bg-danger/50" />
                   </div>
                 )}
                 <MessageRow
@@ -230,8 +233,8 @@ export function ChannelView({ channel, onGone }: { channel: Channel; onGone: () 
           })}
         </div>
 
-        <div className="border-t border-border px-4 py-3">
-          <p aria-live="polite" className="h-4 text-xs text-muted-foreground">
+        <div className="px-4 pb-4 pt-1">
+          <p aria-live="polite" className="h-5 text-xs text-muted-foreground">
             {peers.length === 1 ? `${peers[0]} is typing…` : peers.length > 1 ? "Several people are typing…" : ""}
           </p>
           {channel.canPost ? (

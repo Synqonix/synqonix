@@ -1,5 +1,7 @@
 "use client";
 
+import { confirmDialog, onConfirm } from "@/components/ui/dialogs";
+import { UsersRound, X } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { AutomationCard } from "@/components/automation/automation-card";
@@ -87,7 +89,7 @@ function Statuses({ project, reload }: { project: Project; reload: () => void })
                 />
                 <Button size="sm" variant="ghost" aria-label={`Move ${s.name} up`} disabled={i === 0} onClick={() => void move(i, -1)}>↑</Button>
                 <Button size="sm" variant="ghost" aria-label={`Move ${s.name} down`} disabled={i === project.statuses.length - 1} onClick={() => void move(i, 1)}>↓</Button>
-                <Button size="sm" variant="ghost" aria-label={`Delete ${s.name}`} onClick={() => void remove(s.id)}>✕</Button>
+                <Button size="sm" variant="ghost" aria-label={`Delete ${s.name}`} onClick={() => void remove(s.id)}><X className="size-4" aria-hidden /></Button>
               </span>
             )}
           </li>
@@ -148,7 +150,7 @@ function CustomFields({ project }: { project: Project }) {
             <span>{f.name} <Badge>{f.type.toLowerCase()}</Badge>{f.options && <span className="ml-2 text-xs text-muted-foreground">{f.options.join(", ")}</span>}</span>
             {project.canManage && (
               <Button size="sm" variant="ghost" aria-label={`Delete field ${f.name}`}
-                onClick={() => confirm(`Delete "${f.name}" and its values on every task?`) && void api.DELETE("/api/v1/workspaces/{workspaceId}/projects/{projectId}/custom-fields/{fieldId}", { params: { path: { ...path, fieldId: f.id } } }).then(fields.reload)}>✕</Button>
+                onClick={() => onConfirm(`Delete "${f.name}" and its values on every task?`, () => api.DELETE("/api/v1/workspaces/{workspaceId}/projects/{projectId}/custom-fields/{fieldId}", { params: { path: { ...path, fieldId: f.id } } }).then(fields.reload))}><X className="size-4" aria-hidden /></Button>
             )}
           </li>
         ))}
@@ -216,6 +218,70 @@ function Labels({ project, reload }: { project: Project; reload: () => void }) {
   );
 }
 
+function TeamsAccess({ project }: { project: Project }) {
+  const { workspaceId, projectId, path } = useIds();
+  const given = useQuery(["/api/v1/workspaces/{workspaceId}/projects/{projectId}/teams", "app/(app)/w/[workspaceId]/projects/[projectId]/settings/page:teams", workspaceId, projectId], () => api.GET("/api/v1/workspaces/{workspaceId}/projects/{projectId}/teams", { params: { path } }));
+  const all = useQuery(["/api/v1/workspaces/{workspaceId}/teams", "app/(app)/w/[workspaceId]/projects/[projectId]/settings/page:teams-all", workspaceId], () => api.GET("/api/v1/workspaces/{workspaceId}/teams", { params: { path: { workspaceId } } }));
+  const [error, setError] = useState<string | null>(null);
+  const taken = new Set(given.data?.map((t) => t.teamId));
+
+  async function setTeam(teamId: string, role: Schemas["SetProjectTeamDto"]["role"]) {
+    const { error } = await api.PUT("/api/v1/workspaces/{workspaceId}/projects/{projectId}/teams", { params: { path }, body: { teamId, role } });
+    setError(error ? errorMessage(error) : null);
+    given.reload();
+  }
+
+  const available = (all.data ?? []).filter((t) => !taken.has(t.id));
+  // Nothing to show to people who cannot change it, unless a team already has access.
+  if (!project.canManage && (given.data?.length ?? 0) === 0) return null;
+  return (
+    <Card>
+      <h2 className="mb-1 font-medium">Teams with access</h2>
+      <p className="mb-3 text-sm text-muted-foreground">Everyone in a team gets its role here, including people who join the team later. A role given to a person directly takes priority.</p>
+      {error && <Alert>{error}</Alert>}
+      {(given.data?.length ?? 0) === 0 ? <p className="text-sm text-muted-foreground">No team has been added.</p> : (
+        <ul className="divide-y divide-border">
+          {given.data?.map((t) => (
+            <li key={t.teamId} className="flex items-center justify-between gap-3 py-2 text-sm">
+              <span className="flex items-center gap-2"><UsersRound className="size-4 text-text-subtle" aria-hidden />{t.name} <span className="text-muted-foreground">{t.memberCount} {t.memberCount === 1 ? "person" : "people"}</span></span>
+              <span className="flex items-center gap-2">
+                {project.canManage ? (
+                  <Select aria-label={`Role of ${t.name}`} value={t.role} onChange={(e) => void setTeam(t.teamId, e.target.value as Schemas["SetProjectTeamDto"]["role"])}>
+                    <option value="ADMIN">Admin</option>
+                    <option value="MEMBER">Member</option>
+                    <option value="VIEWER">Viewer</option>
+                  </Select>
+                ) : <Badge>{t.role.toLowerCase()}</Badge>}
+                {project.canManage && (
+                  <Button size="sm" variant="ghost" aria-label={`Remove ${t.name}`}
+                    onClick={() => void api.DELETE("/api/v1/workspaces/{workspaceId}/projects/{projectId}/teams/{teamId}", { params: { path: { ...path, teamId: t.teamId } } }).then(given.reload)}
+                  ><X className="size-4" aria-hidden /></Button>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {project.canManage && (
+        available.length > 0 ? (
+          <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void setTeam(String(f.get("teamId")), f.get("role") as Schemas["SetProjectTeamDto"]["role"]); e.currentTarget.reset(); }} className="mt-4 flex flex-wrap gap-2">
+            <Select name="teamId" aria-label="Team" required defaultValue="">
+              <option value="" disabled>Add a team…</option>
+              {available.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </Select>
+            <Select name="role" aria-label="Team role" defaultValue="MEMBER">
+              <option value="ADMIN">Admin</option>
+              <option value="MEMBER">Member</option>
+              <option value="VIEWER">Viewer</option>
+            </Select>
+            <Button type="submit">Add</Button>
+          </form>
+        ) : (all.data?.length ?? 0) === 0 ? <p className="mt-3 text-sm text-muted-foreground">There are no teams yet. Create one on the Teams page.</p> : null
+      )}
+    </Card>
+  );
+}
+
 function Members({ project }: { project: Project }) {
   const { workspaceId, projectId, path } = useIds();
   const members = useQuery(["/api/v1/workspaces/{workspaceId}/projects/{projectId}/members", "app/(app)/w/[workspaceId]/projects/[projectId]/settings/page:1", workspaceId, projectId], () => api.GET("/api/v1/workspaces/{workspaceId}/projects/{projectId}/members", { params: { path } }));
@@ -247,7 +313,7 @@ function Members({ project }: { project: Project }) {
               {project.canManage && m.userId !== project.leadId && (
                 <Button size="sm" variant="ghost" aria-label={`Remove ${m.name}`}
                   onClick={() => void api.DELETE("/api/v1/workspaces/{workspaceId}/projects/{projectId}/members/{userId}", { params: { path: { ...path, userId: m.userId } } }).then(members.reload)}
-                >✕</Button>
+                ><X className="size-4" aria-hidden /></Button>
               )}
             </span>
           </li>
@@ -353,7 +419,7 @@ function ProjectSettings({ project, reload }: { project: Project; reload: () => 
   }
 
   async function remove() {
-    if (!confirm(`Delete ${project.name} and everything in it? This cannot be undone.`)) return;
+    if (!(await confirmDialog(`Delete ${project.name} and everything in it? This cannot be undone.`))) return;
     await api.DELETE("/api/v1/workspaces/{workspaceId}/projects/{projectId}", { params: { path } });
     router.push(`/w/${workspace.id}`);
   }
@@ -398,6 +464,7 @@ export default function ProjectSettingsPage() {
       <CustomFields project={project} />
       <Labels project={project} reload={reload} />
       <Members project={project} />
+      <TeamsAccess project={project} />
       <ProjectGithub project={project} />
       <AutomationCard project={project} />
       <Templates project={project} />

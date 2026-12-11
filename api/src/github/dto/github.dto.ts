@@ -142,4 +142,10 @@ export class CreateBranchDto {
   @IsOptional() @IsString() @MaxLength(200) from?: string;
 }
 
+export class LinkBranchDto {
+  @IsString() repoId: string;
+  /** An existing branch of that repository (it may not be pushed yet). */
+  @IsString() @MaxLength(200) name: string;
+}
+
 export const PR_REVIEW_STATES = ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED'] as const;

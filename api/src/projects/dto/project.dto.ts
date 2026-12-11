@@ -106,6 +106,14 @@ export class SetProjectMemberDto {
   role: ProjectRole;
 }
 
+export class SetProjectTeamDto {
+  @IsUUID()
+  teamId: string;
+
+  @IsEnum(ProjectRole)
+  role: ProjectRole;
+}
+
 export class CreateStatusDto {
   @IsString()
   @MinLength(1)
@@ -207,6 +215,13 @@ export class ProjectMemberDto {
   userId: string;
   name: string;
   email: string;
+  role: ProjectRole;
+}
+
+export class ProjectTeamDto {
+  teamId: string;
+  name: string;
+  memberCount: number;
   role: ProjectRole;
 }
 

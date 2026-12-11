@@ -1,8 +1,11 @@
 "use client";
 
+import { confirmDialog } from "@/components/ui/dialogs";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { CalendarDays, GanttChart, KanbanSquare, ListTodo, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Alert, Badge, Input, Select } from "@/components/ui/form";
 import { MultiSelect } from "@/components/tasks/multi-select";
 import { TaskList } from "@/components/tasks/task-list";
@@ -25,6 +28,18 @@ import { cn } from "@/lib/utils";
 type SavedView = Schemas["ViewDto"];
 
 /** Layout switcher, saved views, filters and the chosen layout, for one project. Needs <Suspense>. */
+const LAYOUT_ICON: Record<string, { icon: LucideIcon; tone: string }> = {
+  list: { icon: ListTodo, tone: "text-text-subtle" },
+  board: { icon: KanbanSquare, tone: "text-info" },
+  calendar: { icon: CalendarDays, tone: "text-warning" },
+  timeline: { icon: GanttChart, tone: "text-danger" },
+};
+
+function LayoutIcon({ value }: { value: string }) {
+  const meta = LAYOUT_ICON[value];
+  return meta ? <meta.icon aria-hidden className={cn("mr-1.5 size-4", meta.tone)} /> : null;
+}
+
 export function ProjectViews() {
   const { workspace } = useWorkspace();
   const { project } = useProject();
@@ -58,6 +73,8 @@ export function ProjectViews() {
   const setLayout = (l: Layout) => {
     // A Scrum board shows the running sprint unless the user chose another scope.
     if (l === "board" && scrum && filters.filters.sprintId === "") setFilters({ ...filters, filters: { ...filters.filters, sprintId: "active" } });
+    // ...and leaving the board drops that default again, so the list is not left empty when no sprint is running.
+    else if (layout === "board" && l !== "board" && scrum && filters.filters.sprintId === "active") setFilters({ ...filters, filters: { ...filters.filters, sprintId: "" } });
     setUrl({ layout: l === "list" ? null : l });
   };
   const update = (next: ViewState) => { setFilters(next); if (next.layout !== layout) setLayout(next.layout); };
@@ -115,7 +132,7 @@ export function ProjectViews() {
   }
 
   async function deleteApplied() {
-    if (!applied || !confirm(`Delete the view “${applied.name}”?`)) return;
+    if (!applied || !(await confirmDialog(`Delete the view “${applied.name}”?`))) return;
     const { error } = await api.DELETE("/api/v1/workspaces/{workspaceId}/views/{viewId}", { params: { path: { workspaceId: ws, viewId: applied.id } } });
     if (error) return setMessage({ ok: false, text: errorMessage(error) });
     applyView(null);
@@ -128,36 +145,37 @@ export function ProjectViews() {
   const common = { state, activeKey: openRef, onOpen: (key: string) => open(key) };
 
   return (
-    <div className="grid gap-3">
+    <div className="synqonix-project-views grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="tablist" aria-label="Layout" className="flex rounded-md border border-border p-0.5">
+        <div role="tablist" aria-label="Layout" className="synqonix-layout-tabs inline-flex gap-0.5 rounded-lg border border-border bg-surface-sunken p-0.5">
           {LAYOUTS.map((l) => (
             <button
               key={l.value} role="tab" aria-selected={layout === l.value}
               onClick={() => setLayout(l.value)}
-              className={cn("rounded px-3 py-1 text-sm", layout === l.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+              className={cn("inline-flex h-7 items-center rounded-md px-3 text-small font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus", layout === l.value ? "bg-surface text-foreground shadow-card ring-1 ring-border-strong" : "text-muted-foreground hover:text-foreground")}
             >
+              <LayoutIcon value={l.value} />
               {l.label}
             </button>
           ))}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Select aria-label="Saved views" value={applied?.id ?? ""} onChange={(e) => applyView(views.data?.find((v) => v.id === e.target.value) ?? null)}>
+          <Select chip="neutral" aria-label="Saved views" value={applied?.id ?? ""} onChange={(e) => applyView(views.data?.find((v) => v.id === e.target.value) ?? null)}>
             <option value="">Default view</option>
-            {views.data?.map((v) => <option key={v.id} value={v.id}>{v.scope === "SHARED" ? "🔗 " : ""}{v.name}</option>)}
+            {views.data?.map((v) => <option key={v.id} value={v.id}>{v.scope === "SHARED" ? "Shared · " : ""}{v.name}</option>)}
           </Select>
           {applied && dirty && <Badge>modified</Badge>}
-          {applied?.canEdit && dirty && <Button size="sm" variant="outline" onClick={() => void updateApplied()}>Update view</Button>}
+          {applied?.canEdit && dirty && <Button size="sm" variant="secondary" onClick={() => void updateApplied()}>Update view</Button>}
           {applied?.canEdit && <Button size="sm" variant="ghost" onClick={() => void deleteApplied()}>Delete view</Button>}
           <Button size="sm" variant="outline" onClick={() => setSaving((v) => !v)}>Save view…</Button>
         </div>
       </div>
 
       {saving && (
-        <form onSubmit={saveNew} className="flex flex-wrap items-center gap-2 rounded-md border border-border p-3">
-          <Input name="name" required maxLength={60} placeholder="View name" aria-label="View name" className="w-56" />
-          <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="shared" />Share with the project</label>
+        <form onSubmit={saveNew} className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-3">
+          <Input name="name" required maxLength={60} placeholder="View name" aria-label="View name" className="h-8 w-56" />
+          <Checkbox name="shared" label="Share with the project" />
           <Button type="submit" size="sm">Save</Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => setSaving(false)}>Cancel</Button>
         </form>
@@ -166,42 +184,45 @@ export function ProjectViews() {
 
       {scrum && layout === "board" && state.filters.sprintId === "active" && <ActiveSprintBanner />}
 
-      <FilterBar state={state} onChange={update} statuses={statuses} labels={project.labels} />
-
-      {layout === "board" && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Select aria-label="Swimlanes" value={state.swimlane} onChange={(e) => update({ ...state, swimlane: e.target.value as Swimlane })}>
-            <option value="none">No swimlanes</option>
-            <option value="assignee">Swimlanes: assignee</option>
-            <option value="priority">Swimlanes: priority</option>
-            <option value="epic">Swimlanes: epic</option>
-          </Select>
+      <div className="synqonix-filter-bar">
+      <FilterBar
+        state={state} onChange={update} statuses={statuses} labels={project.labels}
+        trailing={layout === "board" ? (
+          <>
+            <Select chip="neutral" aria-label="Swimlanes" value={state.swimlane} onChange={(e) => update({ ...state, swimlane: e.target.value as Swimlane })}>
+              <option value="none">No swimlanes</option>
+              <option value="assignee">Swimlanes: assignee</option>
+              <option value="priority">Swimlanes: priority</option>
+              <option value="epic">Swimlanes: epic</option>
+              <option value="team">Swimlanes: team</option>
+            </Select>
+            <MultiSelect
+              chip placeholder="Columns" aria-label="Visible columns"
+              options={statuses.map((s) => ({ id: s.id, label: s.name }))} value={visibleStatusIds}
+              onChange={(ids) => update({ ...state, hiddenStatusIds: statuses.map((s) => s.id).filter((id) => !ids.includes(id)) })}
+            />
+            <MultiSelect
+              chip placeholder="Card fields" aria-label="Card fields"
+              options={CARD_FIELDS.map((c) => ({ id: c.id, label: c.label }))} value={state.cardFields}
+              onChange={(ids) => update({ ...state, cardFields: ids })}
+            />
+          </>
+        ) : layout === "list" ? (
           <MultiSelect
-            className="w-48" placeholder="Columns" aria-label="Visible columns"
-            options={statuses.map((s) => ({ id: s.id, label: s.name }))} value={visibleStatusIds}
-            onChange={(ids) => update({ ...state, hiddenStatusIds: statuses.map((s) => s.id).filter((id) => !ids.includes(id)) })}
-          />
-          <MultiSelect
-            className="w-48" placeholder="Card fields" aria-label="Card fields"
-            options={CARD_FIELDS.map((c) => ({ id: c.id, label: c.label }))} value={state.cardFields}
-            onChange={(ids) => update({ ...state, cardFields: ids })}
-          />
-        </div>
-      )}
-      {layout === "list" && (
-        <div className="flex items-center gap-2 text-sm">
-          <MultiSelect
-            className="w-48" placeholder="Columns" aria-label="List columns"
+            chip placeholder="Columns" aria-label="List columns"
             options={LIST_COLUMNS.map((c) => ({ id: c.id, label: c.label }))} value={visibleColumns}
             onChange={(ids) => update({ ...state, hiddenColumns: LIST_COLUMNS.map((c) => c.id).filter((id) => !ids.includes(id)) })}
           />
-        </div>
-      )}
+        ) : undefined}
+      />
+      </div>
 
-      {layout === "list" && <TaskList {...common} projectId={project.id} />}
-      {layout === "board" && <BoardView {...common} projectId={project.id} />}
-      {layout === "calendar" && <CalendarView {...common} projectId={project.id} />}
-      {layout === "timeline" && <TimelineView {...common} projectId={project.id} />}
+      <div className="synqonix-view-canvas">
+        {layout === "list" && <TaskList {...common} projectId={project.id} />}
+        {layout === "board" && <BoardView {...common} projectId={project.id} />}
+        {layout === "calendar" && <CalendarView {...common} projectId={project.id} />}
+        {layout === "timeline" && <TimelineView {...common} projectId={project.id} />}
+      </div>
 
       <TaskPanel taskRef={openRef} onClose={() => open(null)} onNavigate={(key) => open(key)} />
     </div>

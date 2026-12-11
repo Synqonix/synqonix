@@ -14,15 +14,15 @@ export function Markdown({ children, className }: { children: string; className?
     <div className={cn("prose-sx text-sm leading-relaxed", className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        urlTransform={(url) => (url.startsWith("mention:") ? url : defaultUrlTransform(url))}
+        urlTransform={(url) => (url.startsWith("mention:") || url.startsWith("team:") ? url : defaultUrlTransform(url))}
         components={{
           a({ href, children }) {
-            if (href?.startsWith("mention:")) {
-              return <span className="rounded bg-primary/10 px-1 font-medium text-primary">{children}</span>;
+            if (href?.startsWith("mention:") || href?.startsWith("team:")) {
+              return <span className="rounded bg-link-soft px-1 font-medium text-link">{children}</span>;
             }
             // Links inside the app (task keys in chat) stay in the same tab.
-            if (href?.startsWith("/") && !href.startsWith("//")) return <Link href={href} className="text-primary underline">{children}</Link>;
-            return <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="text-primary underline">{children}</a>;
+            if (href?.startsWith("/") && !href.startsWith("//")) return <Link href={href} className="text-link underline">{children}</Link>;
+            return <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="text-link underline">{children}</a>;
           },
           code({ className, children }) {
             const block = /language-/.test(className ?? "");

@@ -10,8 +10,10 @@ import { Rail } from "@/components/shell/rail";
 import { UserMenu } from "@/components/shell/user-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { api } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-context";
+import { saveLastPage } from "@/lib/last-page";
 import { useQuery } from "@/lib/use-query";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -27,6 +29,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const here = window.location.pathname + window.location.search;
     router.replace(here === "/dashboard" || here === "/" ? "/login" : `/login?next=${encodeURIComponent(here)}`);
   }, [status, router, pathname]);
+
+  // Remember where they are, so the next visit to the dashboard (or the app) can pick up from here.
+  const userId = user?.id;
+  useEffect(() => {
+    if (userId) saveLastPage(userId, window.location.pathname + window.location.search);
+  }, [userId, pathname]);
 
   if (status === "error") {
     return (
@@ -44,35 +52,35 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const inWorkspace = activeId !== null;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-canvas">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring">Skip to content</a>
-      <Rail workspaces={workspaces.data ?? []} activeId={activeId} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border bg-background px-4">
-          <Link href="/dashboard" aria-label="Synqonix home" className="md:hidden"><Logo height={26} /></Link>
-          <div className="mx-auto w-full max-w-xl">
-            {inWorkspace && (
-              <button
-                onClick={() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))}
-                aria-label="Search"
-                className="flex h-8 w-full items-center gap-2 rounded-lg font-sans font-normal border border-border bg-muted/60 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted"
-              >
-                <Search className="h-4 w-4" />
-                <span>Search tasks, messages, people…</span>
-                <kbd className="ml-auto rounded border border-border bg-background px-1.5 text-[11px]">Ctrl K</kbd>
-              </button>
-            )}
-          </div>
-          <div className="ml-auto flex items-center gap-1">
-            <NotificationBell />
-            <ThemeToggle />
-            <div className="ml-1 md:hidden"><UserMenu /></div>
-          </div>
-        </header>
+    <div className="flex h-screen flex-col overflow-hidden bg-background">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:outline-2 focus:outline-focus">Skip to content</a>
+      <header className="synqonix-topbar grid h-11 shrink-0 grid-cols-[1fr_minmax(0,36rem)_1fr] items-center gap-3 px-3">
+        <Link href="/dashboard" aria-label="Synqonix home" className="w-fit rounded-md px-1"><Logo height={22} /></Link>
+        <div className="w-full">
+          {inWorkspace && (
+            <button
+              onClick={() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))}
+              aria-label="Search"
+              className="flex h-8 w-full items-center gap-2 rounded-full border border-border-strong bg-surface px-3 font-sans text-small font-normal text-text-subtle transition-colors hover:border-muted-foreground hover:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            >
+              <Search className="size-4" aria-hidden />
+              <span>Search</span>
+              <span className="ml-auto flex gap-1"><Kbd>Ctrl</Kbd><Kbd>K</Kbd></span>
+            </button>
+          )}
+        </div>
+        <div className="flex items-center justify-end gap-1">
+          <NotificationBell />
+          <ThemeToggle />
+          <div className="ml-1 md:hidden"><UserMenu /></div>
+        </div>
+      </header>
+      <div className="flex min-h-0 flex-1 gap-1.5 px-1.5 pb-1.5">
+        <Rail workspaces={workspaces.data ?? []} activeId={activeId} />
         {inWorkspace ? (
-          <main id="main" tabIndex={-1} className="flex min-h-0 flex-1 outline-none">{children}</main>
+          <main id="main" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 gap-1.5 outline-none">{children}</main>
         ) : (
-          <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none">
+          <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto rounded-lg border border-border bg-background shadow-card outline-none">
             <div className="mx-auto w-full max-w-5xl px-6 py-8">{children}</div>
           </main>
         )}

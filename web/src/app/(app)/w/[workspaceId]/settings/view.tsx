@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/ui/dialogs";
 import { useRouter } from "next/navigation";
 import { Suspense, useState } from "react";
 import { WebhooksCard } from "@/components/automation/webhooks-card";
@@ -46,14 +47,14 @@ export default function WorkspaceSettingsPage() {
   }
 
   async function leave() {
-    if (!user || !confirm("Leave this workspace?")) return;
+    if (!user || !(await confirmDialog("Leave this workspace?"))) return;
     const { error } = await api.DELETE("/api/v1/workspaces/{workspaceId}/members/{userId}", { params: { path: { ...path, userId: user.id } } });
     if (error) return setMsg({ ok: false, text: errorMessage(error) });
     router.push("/dashboard");
   }
 
   async function remove() {
-    if (!confirm(`Delete ${workspace.name} and all its projects? This cannot be undone.`)) return;
+    if (!(await confirmDialog(`Delete ${workspace.name} and all its projects? This cannot be undone.`))) return;
     const { error } = await api.DELETE("/api/v1/workspaces/{workspaceId}", { params: { path } });
     if (error) return setMsg({ ok: false, text: errorMessage(error) });
     router.push("/dashboard");

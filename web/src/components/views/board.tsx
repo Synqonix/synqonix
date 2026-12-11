@@ -1,5 +1,6 @@
 "use client";
 
+import { Clock } from "lucide-react";
 import {
   DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCorners, useDroppable, useSensor, useSensors,
   type DragEndEvent, type DragOverEvent, type DragStartEvent,
@@ -8,7 +9,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import { useMemo, useRef, useState } from "react";
 import { Alert, Input } from "@/components/ui/form";
-import { Avatar, LabelChip, PriorityLabel, TypeIcon } from "@/components/tasks/badges";
+import { Avatar, LabelChip, PriorityLabel, TeamChip, TypeIcon } from "@/components/tasks/badges";
 import { useWorkspace } from "@/components/workspace/workspace-context";
 import { api, errorMessage, type Schemas } from "@/lib/api/client";
 import { PRIORITIES, formatDate, isOverdue } from "@/lib/tasks";
@@ -16,6 +17,7 @@ import { useProjectEvents } from "@/lib/use-project-events";
 import { useQuery } from "@/lib/use-query";
 import { filterParams, type ViewState } from "@/lib/view-state";
 import { cn } from "@/lib/utils";
+import { readableOn } from "@/lib/color";
 
 type Card = Schemas["TaskDto"];
 type Board = Schemas["BoardDto"];
@@ -31,6 +33,7 @@ export function laneOf(card: Card, swimlane: ViewState["swimlane"], epicIds: Set
   switch (swimlane) {
     case "assignee": return card.assignees[0]?.userId ?? "unassigned";
     case "priority": return card.priority;
+    case "team": return card.team?.id ?? "noteam";
     case "epic": return card.parentId && epicIds.has(card.parentId) ? card.parentId : "none";
     default: return "all";
   }
@@ -52,21 +55,22 @@ export function buildItems(board: Board, lanes: Lane[], swimlane: ViewState["swi
 function CardView({ card, fields, dragging }: { card: Card; fields: Set<string>; dragging?: boolean }) {
   const done = card.status.category === "DONE";
   return (
-    <div className={cn("grid gap-1.5 rounded-md border border-border bg-background p-2.5 text-sm shadow-sm", dragging && "shadow-lg ring-2 ring-primary")}>
-      <div className="flex items-start gap-2">
-        <TypeIcon type={card.type} className="mt-0.5" />
-        <span className={cn("min-w-0 flex-1 break-words", done && "text-muted-foreground line-through")}>{card.title}</span>
+    <div className={cn("synqonix-task-card grid gap-2 rounded-md border border-border bg-surface p-3 text-small shadow-card transition-shadow hover:shadow-menu", dragging && "border-primary shadow-overlay ring-1 ring-primary")}>
+      <div className="flex items-center gap-2">
+        <TypeIcon type={card.type} />
+        {fields.has("key") && <span className="font-mono text-xs text-text-subtle">{card.key}</span>}
       </div>
+      <p className={cn("break-words font-medium leading-4.5", done && "font-normal text-text-subtle line-through")}>{card.title}</p>
       {fields.has("labels") && card.labels.length > 0 && <div className="flex flex-wrap gap-1">{card.labels.map((l) => <LabelChip key={l.id} label={l} />)}</div>}
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="flex items-center gap-2">
-          {fields.has("key") && <span className="font-mono">{card.key}</span>}
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {fields.has("priority") && card.priority !== "NONE" && <PriorityLabel priority={card.priority} />}
-          {fields.has("estimate") && card.estimate !== null && <span title="Estimate">⏱ {card.estimate}</span>}
-          {fields.has("due") && card.dueDate && <span className={cn(isOverdue(card.dueDate, done) && "text-red-600")}>{formatDate(card.dueDate)}</span>}
-          {card.subtaskCount > 0 && <span>{card.subtaskDoneCount}/{card.subtaskCount}</span>}
+          {fields.has("estimate") && card.estimate !== null && <span className="inline-flex items-center gap-1 tabular-nums" title="Estimate"><Clock className="size-3.5" aria-hidden /><span className="sr-only">Estimate: </span>{card.estimate}</span>}
+          {fields.has("due") && card.dueDate && <span className={cn("tabular-nums", isOverdue(card.dueDate, done) && "font-medium text-danger-text")}>{formatDate(card.dueDate)}</span>}
+          {card.subtaskCount > 0 && <span className="font-mono text-text-subtle" title="Subtasks done">{card.subtaskDoneCount}/{card.subtaskCount}</span>}
         </span>
-        {fields.has("assignees") && <span className="flex -space-x-1">{card.assignees.map((a) => <Avatar key={a.userId} name={a.name} />)}</span>}
+        {fields.has("assignees") && card.team && <TeamChip team={card.team} />}
+        {fields.has("assignees") && <span className="flex">{card.assignees.map((a, i) => <Avatar key={a.userId} name={a.name} className={i > 0 ? "-ml-1" : undefined} />)}</span>}
       </div>
     </div>
   );
@@ -78,7 +82,7 @@ function SortableCard({ card, container, fields, onOpen, active }: { card: Card;
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.35 : 1 }}
-      className={cn("cursor-grab touch-manipulation rounded-md active:cursor-grabbing", active && "ring-2 ring-primary")}
+      className={cn("cursor-grab touch-manipulation rounded-md active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus", active && "ring-2 ring-primary")}
       aria-label={`${card.key} ${card.title}`}
       data-card-key={card.key}
       onClick={() => onOpen(card.key)}
@@ -101,21 +105,20 @@ function Column({
   const { setNodeRef, isOver } = useDroppable({ id });
   const over = status.wipLimit !== null && total > status.wipLimit;
   return (
-    <section aria-label={status.name} className={cn("flex w-72 shrink-0 flex-col rounded-lg border border-border bg-muted/40", wide && "w-64")}>
-      <header className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-        <span className="flex items-center gap-2 font-medium">
-          <span className="h-2.5 w-2.5 rounded-full" style={{ background: status.color }} />
+    <section aria-label={status.name} style={{ background: `color-mix(in srgb, ${status.color} 10%, var(--surface))` }} className={cn("synqonix-board-column flex w-72 shrink-0 flex-col rounded-lg border border-border/60", wide && "w-64")}>
+      <header className="flex items-center justify-between gap-2 px-3 py-2.5 text-small">
+        <span className="inline-flex items-center rounded-md px-2 py-0.5 font-heading text-micro font-semibold uppercase tracking-wide" style={{ background: status.color, color: readableOn(status.color) }}>
           {status.name}
         </span>
         <span
           data-testid={`count-${status.name}`}
           title={status.wipLimit !== null ? `WIP limit ${status.wipLimit}` : undefined}
-          className={cn("rounded-full px-2 py-0.5 text-xs", over ? "bg-red-500/15 font-semibold text-red-600" : "bg-muted text-muted-foreground")}
+          className={cn("rounded-sm px-1.5 font-mono text-micro leading-5", over ? "bg-danger-soft font-medium text-danger-text" : "text-text-subtle")}
         >
           {status.wipLimit !== null ? `${total}/${status.wipLimit}` : total}
         </span>
       </header>
-      <div ref={setNodeRef} className={cn("grid min-h-16 flex-1 content-start gap-2 px-2 pb-2", isOver && "rounded-b-lg bg-primary/5")}>
+      <div ref={setNodeRef} className={cn("grid min-h-16 flex-1 content-start gap-2 px-2 pb-2", isOver && "rounded-b-lg bg-selected")}>
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           {ids.map((tid) => {
             const card = byId.get(tid);
@@ -183,6 +186,13 @@ export function BoardView({ state, projectId, activeKey, onOpen }: {
           ...members.filter((m) => used.has(m.userId)).map((m) => ({ key: m.userId, label: m.name })),
           ...(used.has("unassigned") ? [{ key: "unassigned", label: "Unassigned" }] : []),
         ];
+      case "team": {
+        const named = new Map(board.columns.flatMap((c) => c.tasks).flatMap((t) => (t.team ? [[t.team.id, t.team.name] as const] : [])));
+        return [
+          ...[...named].map(([key, label]) => ({ key, label })),
+          ...(used.has("noteam") ? [{ key: "noteam", label: "No team" }] : []),
+        ];
+      }
       case "priority":
         return PRIORITIES.filter((p) => used.has(p.value)).map((p) => ({ key: p.value, label: p.label }));
       case "epic":
@@ -262,6 +272,7 @@ export function BoardView({ state, projectId, activeKey, onOpen }: {
     if (!failure && dest.lane !== src.lane && state.swimlane !== "none") {
       const patch: Schemas["UpdateTaskDto"] | null =
         state.swimlane === "assignee" ? { assigneeIds: dest.lane === "unassigned" ? [] : [dest.lane] }
+        : state.swimlane === "team" ? { teamId: dest.lane === "noteam" ? null : dest.lane }
         : state.swimlane === "priority" ? { priority: dest.lane as Card["priority"] }
         : card.type === "EPIC" ? null
         : { parentId: dest.lane === "none" ? null : dest.lane };
@@ -294,7 +305,7 @@ export function BoardView({ state, projectId, activeKey, onOpen }: {
   const loadedTotal = (statusId: string) => board.columns.find((c) => c.status.id === statusId)!.tasks.length;
 
   return (
-    <div className="grid gap-3">
+    <div className="synqonix-board-view grid gap-3">
       {error && <Alert>{error}</Alert>}
       <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={(e) => void onDragEnd(e)} onDragCancel={onDragCancel}>
         <div className="grid gap-4 overflow-x-auto pb-2">

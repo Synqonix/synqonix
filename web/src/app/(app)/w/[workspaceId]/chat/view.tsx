@@ -25,9 +25,9 @@ function Chat() {
   const active = fromList ?? (wanted ? direct.data : undefined) ?? (!wanted ? channels.find((c) => c.isMember) ?? channels[0] : undefined);
 
   return (
-    <div className="grid h-[calc(100vh-6.5rem)] min-h-96 grid-cols-1 gap-4 md:grid-cols-[16rem_1fr]">
+    <div className="synqonix-chat grid h-[calc(100vh-4.5rem)] min-h-96 grid-cols-1 gap-2 md:grid-cols-[14rem_1fr]">
       <aside className="overflow-y-auto"><ChannelSidebar activeId={active?.id ?? null} base={base} /></aside>
-      <div className="min-h-0 overflow-hidden rounded-xl border border-border bg-background shadow-card">
+      <div className="min-h-0 overflow-hidden rounded-xl border border-border bg-surface">
         {active ? (
           <ChannelView key={active.id} channel={active} onGone={() => router.replace(base)} />
         ) : wanted && direct.error ? (

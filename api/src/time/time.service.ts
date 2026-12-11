@@ -1,7 +1,9 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { Membership, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProjectAccessService } from '../projects/project-access.service.js';
+import { touched, TimeEvents, type TimeChangedEvent } from '../tasks/events.js';
 import { TaskAccessService } from '../tasks/task-access.service.js';
 import { taskKey } from '../tasks/task-ref.js';
 import { timeSpentByTask } from '../tasks/time-spent.js';
@@ -19,7 +21,18 @@ export class TimeService {
     private readonly prisma: PrismaService,
     private readonly access: TaskAccessService,
     private readonly projects: ProjectAccessService,
+    private readonly events: EventEmitter2,
   ) {}
+
+  /** Tells the person's other devices (their timer or entries changed) and anyone watching the task. */
+  private announce(m: { workspaceId: string; userId: string }, project: { id: string; key: string }, task: { id: string; number: number }) {
+    touched(this.events, m, project, task, 'time');
+    this.events.emit(TimeEvents.changed, { userId: m.userId, workspaceId: m.workspaceId } satisfies TimeChangedEvent);
+  }
+
+  private announceRow(m: { workspaceId: string; userId: string }, row: Row) {
+    this.announce(m, { id: row.task.projectId, key: row.task.project.key }, row.task);
+  }
 
   /**
    * Projects among these entries' tasks the person can no longer see (removed from a private
@@ -57,13 +70,14 @@ export class TimeService {
   }
 
   async log(m: Membership, ref: string, dto: LogTimeDto, now = new Date()): Promise<TimeEntryDto> {
-    const { task } = await this.access.load(m, ref, { write: true });
+    const { task, project } = await this.access.load(m, ref, { write: true });
     const startedAt = dto.startedAt ? new Date(dto.startedAt) : new Date(now.getTime() - dto.minutes * 60_000);
     if (startedAt.getTime() > now.getTime() + 60_000) throw new BadRequestException('Time cannot be logged in the future');
     const row = await this.prisma.timeEntry.create({
       data: { taskId: task.id, userId: m.userId, startedAt, endedAt: new Date(startedAt.getTime() + dto.minutes * 60_000), minutes: dto.minutes, note: dto.note?.trim() || null },
       include,
     });
+    this.announce(m, project, task);
     return this.toDto(row, now);
   }
 
@@ -86,12 +100,14 @@ export class TimeService {
       data: { minutes, startedAt, endedAt: new Date(startedAt.getTime() + minutes * 60_000), ...(dto.note !== undefined && { note: dto.note?.trim() || null }) },
       include,
     });
+    this.announceRow(m, row);
     return this.toDto(row, now);
   }
 
   async remove(m: Membership, ref: string, entryId: string) {
-    await this.ownEntry(m, ref, entryId);
+    const entry = await this.ownEntry(m, ref, entryId);
     await this.prisma.timeEntry.delete({ where: { id: entryId } });
+    this.announceRow(m, entry);
   }
 
   // ---------------------------------------------------------------- timer
@@ -129,9 +145,11 @@ export class TimeService {
       });
       if (elsewhere) throw new ConflictException('A timer is already running');
     }
-    await this.stopRunning(m.userId, now, opts.boundToWorkspace ? m.workspaceId : undefined);
+    const previous = await this.stopRunning(m.userId, now, opts.boundToWorkspace ? m.workspaceId : undefined);
+    if (previous) this.announceRow(m, previous);
     try {
       const row = await this.prisma.timeEntry.create({ data: { taskId: task.id, userId: m.userId, startedAt: now }, include });
+      this.announceRow(m, row);
       return { entry: this.toDto(row, now) };
     } catch (e) {
       if (isUnique(e)) throw new ConflictException('A timer is already running; try again');
@@ -141,6 +159,9 @@ export class TimeService {
 
   async stop(m: Membership, now = new Date(), opts: { boundToWorkspace?: boolean } = {}): Promise<TimeEntryDto | null> {
     const row = await this.stopRunning(m.userId, now, opts.boundToWorkspace ? m.workspaceId : undefined);
+    if (row) this.announceRow(m, row);
+    // A timer under a minute leaves no entry, but the person's other devices still need to hear it stopped.
+    else this.events.emit(TimeEvents.changed, { userId: m.userId, workspaceId: m.workspaceId } satisfies TimeChangedEvent);
     return row ? (await this.dtos(m.userId, [row], now))[0] : null;
   }
 

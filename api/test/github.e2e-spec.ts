@@ -533,5 +533,24 @@ describe('GitHub integration (e2e)', () => {
       expect(res.status).toBe(500);
       expect(await prisma.githubBranch.count()).toBe(0);
     });
+
+    it('links an existing branch without contacting GitHub, and only once', async () => {
+      const first = await http().post(api('/tasks/SYN-1/github/branches/link')).set(alice.auth).send({ repoId: link.id, name: 'feature/shared' }).expect(200);
+      expect(first.body.branches).toEqual([expect.objectContaining({ repo: 'acme/synqonix', name: 'feature/shared' })]);
+      expect(github.branches).toHaveLength(0);
+      // The same branch can serve several tasks, and linking twice changes nothing.
+      await http().post(api('/tasks/SYN-1/github/branches/link')).set(alice.auth).send({ repoId: link.id, name: 'feature/shared' }).expect(200);
+      const second = await http().post(api('/tasks/SYN-2/github/branches/link')).set(alice.auth).send({ repoId: link.id, name: 'feature/shared' }).expect(200);
+      expect(second.body.branches).toHaveLength(1);
+      expect(await prisma.githubBranch.count()).toBe(1);
+      expect((await gh('SYN-1')).branches).toHaveLength(1);
+    });
+
+    it('validates the link request and needs write access', async () => {
+      await http().post(api('/tasks/SYN-1/github/branches/link')).set(alice.auth).send({ repoId: link.id, name: 'bad name;' }).expect(400);
+      await http().post(api('/tasks/SYN-1/github/branches/link')).set(alice.auth).send({ repoId: 'nope', name: 'ok' }).expect(404);
+      await http().post(api('/tasks/SYN-1/github/branches/link')).set(viv.auth).send({ repoId: link.id, name: 'ok' }).expect(403);
+      expect(await prisma.githubBranch.count()).toBe(0);
+    });
   });
 });

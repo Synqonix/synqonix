@@ -30,7 +30,7 @@ function Roadmap() {
   const byId = new Map((epics.data ?? []).map((e) => [e.id, e]));
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
       <p className="text-sm text-muted-foreground">Epics by their start and due dates, with milestones as markers. Set the dates on the epic to place it.</p>
       {(epics.error || milestones.error) && <Alert>{epics.error ?? milestones.error}</Alert>}
       <Card className="overflow-x-auto p-0" aria-label="Roadmap">
@@ -39,13 +39,13 @@ function Roadmap() {
             {layout.months.map((m) => <span key={m.left} className="absolute top-2 border-l border-border pl-1" style={{ left: `${m.left}%` }}>{m.label}</span>)}
           </div>
           <div className="relative">
-            {layout.today !== null && <div aria-label="Today" className="absolute inset-y-0 z-10 w-px bg-red-500/70" style={{ left: `${layout.today}%` }} />}
+            {layout.today !== null && <div aria-label="Today" className="absolute inset-y-0 z-10 w-px bg-danger/70" style={{ left: `${layout.today}%` }} />}
             {layout.months.map((m) => <div key={m.left} className="absolute inset-y-0 w-px bg-border/60" style={{ left: `${m.left}%` }} />)}
             {dated.length > 0 && (
               <div className="relative h-8 border-b border-border" aria-label="Milestones">
                 {dated.map((m) => (
                   <span key={m.id} title={`${m.name} · ${formatDate(m.dueDate)}`} className="absolute top-1 -translate-x-1/2 whitespace-nowrap text-xs" style={{ left: `${layout.at(new Date(m.dueDate!).getTime())}%` }}>
-                    <span aria-hidden className={m.closedAt ? "text-green-600" : "text-amber-500"}>◆</span> {m.name}
+                    <span aria-hidden className={m.closedAt ? "text-success-text" : "text-warning-text"}>◆</span> {m.name}
                   </span>
                 ))}
               </div>
@@ -75,7 +75,7 @@ function Roadmap() {
         <section aria-label="Unscheduled epics" className="grid gap-1">
           <h2 className="text-sm font-medium">Unscheduled</h2>
           <ul className="text-sm">
-            {layout.unscheduled.map((i) => <li key={i.id}><button className="text-primary hover:underline" onClick={() => open(byId.get(i.id)!.key)}>{i.label}</button></li>)}
+            {layout.unscheduled.map((i) => <li key={i.id}><button className="text-link hover:underline" onClick={() => open(byId.get(i.id)!.key)}>{i.label}</button></li>)}
           </ul>
         </section>
       )}

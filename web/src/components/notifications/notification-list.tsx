@@ -47,7 +47,7 @@ function Row({ n, actions, onOpen, now }: { n: Notification; actions: Actions; o
         <button className={btn} aria-label="Snooze" onClick={() => setMenu((m) => !m)}>⏰</button>
         <button className={btn} aria-label="Dismiss" onClick={() => void actions.dismiss(n.id)}>×</button>
         {menu && (
-          <span role="menu" aria-label="Snooze until" className="absolute right-0 top-full z-20 mt-1 grid w-44 rounded-md border border-border bg-background p-1 shadow-lg">
+          <span role="menu" aria-label="Snooze until" className="absolute right-0 top-full z-20 mt-1 grid w-44 rounded-md border border-border bg-surface p-1 shadow-menu">
             {snoozeOptions(new Date(now)).map((o) => (
               <button key={o.label} role="menuitem" className="rounded px-2 py-1 text-left text-xs hover:bg-muted" onClick={() => { setMenu(false); void actions.snooze(n.id, o.until); }}>{o.label}</button>
             ))}

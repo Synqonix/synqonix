@@ -6,7 +6,7 @@ import type { Membership } from '../generated/prisma/client.js';
 import { CurrentMembership, RequirePermission, WorkspaceGuard } from '../permissions/workspace.guard.js';
 import {
   CreateLabelDto, CreateProjectDto, DeleteStatusQueryDto, CreateStatusDto, LabelDto, ListProjectsQueryDto, ProjectDetailDto,
-  ProjectDto, ProjectMemberDto, ReorderStatusesDto, SetProjectMemberDto, StatusDto, UpdateLabelDto,
+  ProjectDto, ProjectMemberDto, ProjectTeamDto, SetProjectTeamDto, ReorderStatusesDto, SetProjectMemberDto, StatusDto, UpdateLabelDto,
   UpdateProjectDto, UpdateStatusDto,
 } from './dto/project.dto.js';
 import { ProjectsService } from './projects.service.js';
@@ -81,6 +81,25 @@ export class ProjectsController {
   @Delete(':projectId/members/:userId') @HttpCode(204) @RequirePermission('project.read')
   removeMember(@CurrentMembership() m: Membership, @Param('projectId') id: string, @Param('userId') userId: string) {
     return this.projects.removeMember(m, id, userId);
+  }
+
+  // ----- teams with access -----
+
+  @Get(':projectId/teams') @RequirePermission('project.read')
+  @ApiOkResponse({ type: [ProjectTeamDto] })
+  teams(@CurrentMembership() m: Membership, @Param('projectId') id: string) {
+    return this.projects.listTeams(m, id);
+  }
+
+  @Put(':projectId/teams') @RequirePermission('project.read')
+  @ApiOkResponse({ type: [ProjectTeamDto] })
+  setTeam(@CurrentMembership() m: Membership, @Param('projectId') id: string, @Body() dto: SetProjectTeamDto) {
+    return this.projects.setTeam(m, id, dto);
+  }
+
+  @Delete(':projectId/teams/:teamId') @HttpCode(204) @RequirePermission('project.read')
+  removeTeam(@CurrentMembership() m: Membership, @Param('projectId') id: string, @Param('teamId') teamId: string) {
+    return this.projects.removeTeam(m, id, teamId);
   }
 
   // ----- workflow statuses -----

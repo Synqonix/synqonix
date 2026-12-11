@@ -13,7 +13,7 @@ import type { Env } from '../config/env.js';
 import type { Membership } from '../generated/prisma/client.js';
 import { CurrentMembership, RequirePermission, WorkspaceGuard } from '../permissions/workspace.guard.js';
 import {
-  AvailableRepoDto, ContributorDto, CreateBranchDto, GithubInstallUrlDto, GithubStatusDto, LinkedRepoDto, LinkRepoDto, SetContributorDto,
+  AvailableRepoDto, ContributorDto, CreateBranchDto, GithubInstallUrlDto, GithubStatusDto, LinkBranchDto, LinkedRepoDto, LinkRepoDto, SetContributorDto,
   TaskGithubDto, UpdateLinkedRepoDto,
 } from './dto/github.dto.js';
 import { GithubWebhookService } from './github-webhook.service.js';
@@ -124,6 +124,13 @@ export class GithubTaskController {
   @ApiOkResponse({ type: TaskGithubDto })
   createBranch(@CurrentMembership() m: Membership, @Param('taskId') ref: string, @Body() dto: CreateBranchDto) {
     return this.github.createBranch(m, ref, dto);
+  }
+
+  /** Links a branch that already exists (for example a local one) to the task, without creating it on GitHub. */
+  @Post('branches/link') @HttpCode(200) @RequirePermission('task.write')
+  @ApiOkResponse({ type: TaskGithubDto })
+  linkBranch(@CurrentMembership() m: Membership, @Param('taskId') ref: string, @Body() dto: LinkBranchDto) {
+    return this.github.linkBranch(m, ref, dto);
   }
 }
 

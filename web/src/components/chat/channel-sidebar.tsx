@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { Hash, Lock, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -14,7 +16,7 @@ import { channelTitle, directPeer, type Channel } from "@/lib/chat";
 import { cn } from "@/lib/utils";
 
 function PresenceDot({ online }: { online: boolean }) {
-  return <span aria-label={online ? "Online" : "Offline"} className={cn("inline-block h-2 w-2 shrink-0 rounded-full", online ? "bg-green-500" : "bg-muted-foreground/30")} />;
+  return <span aria-label={online ? "Online" : "Offline"} className={cn("inline-block h-2 w-2 shrink-0 rounded-full", online ? "bg-success" : "bg-muted-foreground/30")} />;
 }
 
 function Row({ channel, active, base }: { channel: Channel; active: boolean; base: string }) {
@@ -28,21 +30,21 @@ function Row({ channel, active, base }: { channel: Channel; active: boolean; bas
         href={`${base}?c=${channel.id}`}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted",
-          active && "bg-muted font-medium",
-          !channel.isMember && "text-muted-foreground",
-          unread && "font-semibold",
+          "flex h-8 items-center gap-2 rounded-md px-2 text-small text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus",
+          active && "bg-selected font-medium text-primary-text hover:bg-selected hover:text-primary-text",
+          !channel.isMember && "opacity-70",
+          unread && !active && "font-medium text-foreground",
         )}
       >
         {channel.type === "DIRECT" ? (peer ? <PresenceDot online={online.has(peer)} /> : <span className="w-2 text-xs">+</span>) : (
-          <span className="w-2 text-muted-foreground">{channel.type === "PRIVATE" ? "🔒" : "#"}</span>
+          <span className="flex w-3 justify-center text-text-subtle">{channel.type === "PRIVATE" ? <Lock className="size-3" aria-label="private" /> : <Hash className="size-3.5" aria-hidden />}</span>
         )}
         <span className="min-w-0 flex-1 truncate">{channelTitle(channel, user?.id)}</span>
         {channel.mentionCount > 0 && (
-          <span aria-label={`${channel.mentionCount} mentions`} className="rounded-full bg-red-500 px-1.5 text-xs font-medium text-white">@{channel.mentionCount}</span>
+          <span aria-label={`${channel.mentionCount} mentions`} className="rounded-sm bg-primary px-1.5 font-mono text-micro font-medium text-primary-foreground">@{channel.mentionCount}</span>
         )}
         {unread && channel.mentionCount === 0 && (
-          <span aria-label={`${channel.unreadCount} unread`} className="rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground">{channel.unreadCount}</span>
+          <span aria-label={`${channel.unreadCount} unread`} className="rounded-sm border border-border bg-surface-hover px-1.5 font-mono text-micro font-medium text-muted-foreground">{channel.unreadCount}</span>
         )}
       </Link>
     </li>
@@ -52,7 +54,7 @@ function Row({ channel, active, base }: { channel: Channel; active: boolean; bas
 function Group({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="grid gap-1">
-      <div className="flex items-center justify-between px-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="flex h-6 items-center justify-between px-2 text-xs font-medium text-text-subtle">
         {title}
         {action}
       </div>
@@ -68,10 +70,10 @@ export function ChannelSidebar({ activeId, base }: { activeId: string | null; ba
   const others = channels.filter((c) => !c.projectId && c.type !== "DIRECT");
   const dms = channels.filter((c) => c.type === "DIRECT");
   const add = (label: string, kind: "channel" | "dm") => (
-    <button aria-label={label} title={label} className="rounded px-1 text-base leading-none hover:bg-muted" onClick={() => setDialog(kind)}>+</button>
+    <button aria-label={label} title={label} className="rounded-sm p-1 text-text-subtle transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus" onClick={() => setDialog(kind)}><Plus className="size-3.5" aria-hidden /></button>
   );
   return (
-    <nav aria-label="Channels" className="grid content-start gap-4">
+    <nav aria-label="Channels" className="grid content-start gap-5">
       {loading && <p className="px-2 text-sm text-muted-foreground">Loading…</p>}
       <Group title="Channels" action={add("New channel", "channel")}>
         {others.map((c) => <Row key={c.id} channel={c} active={c.id === activeId} base={base} />)}
@@ -92,17 +94,14 @@ function PeoplePicker({ selected, onChange }: { selected: string[]; onChange(ids
   const { members } = useWorkspace();
   const { user } = useAuth();
   return (
-    <ul className="grid max-h-48 gap-1 overflow-y-auto rounded-md border border-border p-2">
+    <ul className="grid max-h-48 gap-2 overflow-y-auto rounded-lg border border-border p-3">
       {members.filter((m) => m.userId !== user?.id).map((m) => (
         <li key={m.userId}>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={selected.includes(m.userId)}
-              onChange={(e) => onChange(e.target.checked ? [...selected, m.userId] : selected.filter((id) => id !== m.userId))}
-            />
-            {m.name}
-          </label>
+          <Checkbox
+            label={m.name}
+            checked={selected.includes(m.userId)}
+            onChange={(e) => onChange(e.target.checked ? [...selected, m.userId] : selected.filter((id) => id !== m.userId))}
+          />
         </li>
       ))}
     </ul>

@@ -38,6 +38,7 @@ export class TaskQueryService {
 
   /** Filters shared by the list and the board. 404s when the project is hidden from the caller. */
   async buildWhere(m: Membership, q: ListTasksQueryDto): Promise<Prisma.TaskWhereInput> {
+    if (q.projectId && q.projectIds?.length) throw new BadRequestException('Use either projectId or projectIds, not both');
     if (q.projectId) await this.projects.load(m, q.projectId); // 404 for hidden/unknown projects
 
     const and: Prisma.TaskWhereInput[] = [];
@@ -57,6 +58,8 @@ export class TaskQueryService {
     if (q.labelId) and.push({ labels: { some: { labelId: q.labelId } } });
     if (q.assignee === 'none') and.push({ assignees: { none: {} } });
     else if (q.assignee) and.push({ assignees: { some: { userId: q.assignee === 'me' ? m.userId : q.assignee } } });
+    if (q.teamId === 'none') and.push({ teamId: null });
+    else if (q.teamId) and.push({ teamId: q.teamId });
     if (q.parent === 'none') and.push({ parentId: null });
     else if (q.parent) and.push({ parentId: q.parent });
     if (q.dueBefore) and.push({ dueDate: { lte: new Date(q.dueBefore) } });
@@ -77,7 +80,10 @@ export class TaskQueryService {
       project: {
         workspaceId: m.workspaceId,
         ...this.projects.visibleProjects(m),
-        ...(q.projectId ? { id: q.projectId } : q.includeArchived ? {} : { archivedAt: null }),
+        ...(q.projectId
+          ? { id: q.projectId }
+          // Hidden projects simply do not match: visibleProjects(m) above still applies.
+          : q.projectIds?.length ? { id: { in: q.projectIds } } : q.includeArchived ? {} : { archivedAt: null }),
       },
       ...(q.includeArchived ? {} : { archivedAt: null }),
       AND: and,

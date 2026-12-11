@@ -40,7 +40,7 @@ export class InsightsController {
   @ApiParam({ name: 'projectId', type: String })
   @ApiOkResponse({ type: WorkloadDto })
   async workload(@CurrentMembership() m: Membership, @Param('projectId') id: string) {
-    return { rows: await this.insights.workload(m, id) };
+    return { rows: await this.insights.workload(m, id), teams: await this.insights.teamWorkload(m, id) };
   }
 
   @Get('projects/:projectId/insights/overdue') @RequirePermission('project.read')

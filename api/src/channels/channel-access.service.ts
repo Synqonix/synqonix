@@ -3,6 +3,7 @@ import type { Channel, ChannelMember, Membership, Prisma, Project } from '../gen
 import { isWorkspaceAdmin } from '../permissions/permissions.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProjectAccessService } from '../projects/project-access.service.js';
+import { projectMemberRows } from '../projects/project-roles.js';
 
 export interface ChannelAccess {
   channel: Channel & { project: Project | null };
@@ -128,7 +129,7 @@ export class ChannelAccessService {
       const project = channel.project ?? (await this.prisma.project.findUnique({ where: { id: channel.projectId } }));
       if (!project) return [];
       const members = await this.prisma.membership.findMany({ where: { workspaceId: channel.workspaceId, userId: { in: ids } } });
-      const pms = await this.prisma.projectMember.findMany({ where: { projectId: project.id, userId: { in: ids } } });
+      const pms = await projectMemberRows(this.prisma, project.id, ids);
       return members
         .filter((mm) => this.projects.canView(mm, project, pms.find((p) => p.userId === mm.userId) ?? null))
         .map((mm) => mm.userId);

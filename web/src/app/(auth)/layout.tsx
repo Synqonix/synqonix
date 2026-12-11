@@ -20,17 +20,15 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </header>
         <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-6 pb-16">{children}</main>
       </div>
-      <aside aria-hidden className="relative hidden overflow-hidden bg-rail p-12 text-white lg:flex lg:flex-col lg:justify-center">
-        <div className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-primary/50 blur-3xl" />
-        <div className="absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-info/30 blur-3xl" />
-        <div className="relative max-w-md">
-          <h2 className="text-3xl font-semibold leading-tight tracking-tight">Project management built for developers</h2>
-          <p className="mt-3 text-white/70">Plan, build and ship from one place — in the browser or in your editor.</p>
+      <aside aria-hidden className="hidden border-l border-border bg-surface-sunken p-12 lg:flex lg:flex-col lg:justify-center">
+        <div className="max-w-md">
+          <h2 className="font-heading text-3xl font-semibold leading-10 tracking-tight">Project management built for developers</h2>
+          <p className="mt-3 text-muted-foreground">Plan, build and ship from one place, in the browser or in your editor.</p>
           <ul className="mt-8 grid gap-4">
             {points.map((p) => (
-              <li key={p.text} className="flex items-start gap-3 text-sm text-white/85">
-                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/10"><p.icon className="h-4 w-4" /></span>
-                {p.text}
+              <li key={p.text} className="flex items-start gap-3 text-sm text-muted-foreground">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-text-subtle"><p.icon className="size-4" /></span>
+                <span className="pt-1">{p.text}</span>
               </li>
             ))}
           </ul>

@@ -1,11 +1,15 @@
 "use client";
 
+import { useMentionables } from "@/components/workspace/use-mentionables";
+import { confirmDialog } from "@/components/ui/dialogs";
+import { Paperclip, Smile, CheckSquare } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Markdown } from "@/components/markdown";
 import { StatusBadge } from "@/components/tasks/badges";
 import { Button } from "@/components/ui/button";
-import { Alert, Textarea } from "@/components/ui/form";
+import { Alert } from "@/components/ui/form";
+import { RichEditor } from "@/components/rich-editor";
 import { startDownload } from "@/lib/files";
 import { api, errorMessage } from "@/lib/api/client";
 import { linkifyTaskKeys, QUICK_REACTIONS, type Message } from "@/lib/chat";
@@ -31,6 +35,7 @@ interface Props {
 }
 
 export function MessageRow({ workspaceId, channelId, message: m, header, isOwn, canModerate, canPost, inThread, onChange, onReply, onTask }: Props) {
+  const mentionables = useMentionables();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(m.body);
   const [picking, setPicking] = useState(false);
@@ -56,7 +61,7 @@ export function MessageRow({ workspaceId, channelId, message: m, header, isOwn, 
   }
 
   async function remove() {
-    if (!window.confirm("Delete this message?")) return;
+    if (!(await confirmDialog("Delete this message?"))) return;
     const { error } = await api.DELETE("/api/v1/workspaces/{workspaceId}/channels/{channelId}/messages/{messageId}", { params: { path } });
     if (error) return setError(errorMessage(error));
     onChange({ ...m, deleted: true, body: "", reactions: [], attachments: [], tasks: [], taskKeys: [] });
@@ -95,8 +100,7 @@ export function MessageRow({ workspaceId, channelId, message: m, header, isOwn, 
           <p className="text-sm italic text-muted-foreground">This message was deleted</p>
         ) : editing ? (
           <div className="grid gap-2">
-            <Textarea aria-label="Edit message" value={draft} rows={3} onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void saveEdit(); } if (e.key === "Escape") setEditing(false); }} />
+            <RichEditor value={draft} onChange={setDraft} people={mentionables} placeholder="Edit message" rows={2} enterToSend onSubmit={() => { if (draft.trim()) void saveEdit(); }} />
             <div className="flex gap-2">
               <Button size="sm" onClick={() => void saveEdit()} disabled={!draft.trim()}>Save</Button>
               <Button size="sm" variant="ghost" onClick={() => { setEditing(false); setDraft(m.body); }}>Cancel</Button>
@@ -111,7 +115,7 @@ export function MessageRow({ workspaceId, channelId, message: m, header, isOwn, 
                 {m.attachments.map((a) => (
                   <li key={a.id}>
                     <button className="rounded-md border border-border px-2 py-1 text-xs text-primary hover:bg-muted" onClick={() => void download(a)}>
-                      📎 {a.filename} <span className="text-muted-foreground">{formatSize(a.size)}</span>
+                      <Paperclip className="mr-1 inline size-3.5 align-text-bottom" aria-hidden />{a.filename} <span className="text-muted-foreground">{formatSize(a.size)}</span>
                     </button>
                   </li>
                 ))}
@@ -121,7 +125,7 @@ export function MessageRow({ workspaceId, channelId, message: m, header, isOwn, 
               <ul className="mt-1 grid gap-1">
                 {m.tasks.map((t) => (
                   <li key={t.id} className="flex max-w-md items-center gap-2 rounded-md border border-border px-2 py-1 text-xs">
-                    <Link href={`/w/${workspaceId}/tasks/${t.key}`} className="font-medium text-primary hover:underline">{t.key}</Link>
+                    <Link href={`/w/${workspaceId}/tasks/${t.key}`} className="font-medium text-link hover:underline">{t.key}</Link>
                     <span className="min-w-0 flex-1 truncate">{t.title}</span>
                     <StatusBadge status={t.status} />
                     {canPost && !m.taskKeys.includes(t.key) && (
@@ -146,7 +150,7 @@ export function MessageRow({ workspaceId, channelId, message: m, header, isOwn, 
                   </button>
                 ))}
                 {!inThread && m.replyCount > 0 && (
-                  <button className="ml-1 text-xs text-primary hover:underline" onClick={() => onReply?.(m)}>
+                  <button className="ml-1 text-xs text-link hover:underline" onClick={() => onReply?.(m)}>
                     {m.replyCount} {m.replyCount === 1 ? "reply" : "replies"}
                   </button>
                 )}
@@ -157,12 +161,12 @@ export function MessageRow({ workspaceId, channelId, message: m, header, isOwn, 
       </div>
 
       {!m.deleted && !editing && (
-        <div role="toolbar" aria-label="Message actions" className="absolute -top-3 right-3 hidden items-center gap-0.5 rounded-md border border-border bg-background px-1 py-0.5 shadow-sm focus-within:flex group-hover:flex">
+        <div role="toolbar" aria-label="Message actions" className="absolute -top-3 right-3 hidden items-center gap-0.5 rounded-md border border-border bg-surface px-1 py-0.5 shadow-card focus-within:flex group-hover:flex">
           {canPost && (
             <span className="relative">
-              <button aria-label="Add reaction" className={action} onClick={() => setPicking((p) => !p)}>😊</button>
+              <button aria-label="Add reaction" className={action} onClick={() => setPicking((p) => !p)}><Smile className="size-4" aria-hidden /></button>
               {picking && (
-                <span role="menu" aria-label="Reactions" className="absolute right-0 top-full z-10 mt-1 flex gap-1 rounded-md border border-border bg-background p-1 shadow-lg">
+                <span role="menu" aria-label="Reactions" className="absolute right-0 top-full z-10 mt-1 flex gap-1 rounded-md border border-border bg-surface p-1 shadow-menu">
                   {QUICK_REACTIONS.map((e) => (
                     <button key={e} role="menuitem" aria-label={`React ${e}`} className="rounded px-1 hover:bg-muted"
                       onClick={() => void react(e, m.reactions.find((r) => r.emoji === e)?.reacted ?? false)}>{e}</button>
@@ -172,7 +176,7 @@ export function MessageRow({ workspaceId, channelId, message: m, header, isOwn, 
             </span>
           )}
           {!inThread && canPost && <button aria-label="Reply in thread" className={action} onClick={() => onReply?.(m)}>↩ Reply</button>}
-          {canPost && onTask && <button aria-label="Task actions" className={action} onClick={() => onTask(m)}>☑ Task</button>}
+          {canPost && onTask && <button aria-label="Task actions" className={action} onClick={() => onTask(m)}><CheckSquare className="size-4" aria-hidden /><span className="ml-1">Task</span></button>}
           {isOwn && canPost && <button aria-label="Edit message" className={action} onClick={() => { setDraft(m.body); setEditing(true); }}>Edit</button>}
           {(isOwn || canModerate) && <button aria-label="Delete message" className={action} onClick={() => void remove()}>Delete</button>}
         </div>
