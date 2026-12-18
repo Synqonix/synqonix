@@ -8,6 +8,8 @@
 **Project management built for developers.**<br>
 Plan sprints, track tasks, chat with your team, and start work from your editor.
 
+**[synqonix.com](https://synqonix.com)**
+
 [![CI](https://github.com/abdullahqasim01/synqonix/actions/workflows/ci.yml/badge.svg)](https://github.com/abdullahqasim01/synqonix/actions/workflows/ci.yml)
 [![License: FSL-1.1-ALv2](https://img.shields.io/badge/license-FSL--1.1--ALv2-blue.svg)](LICENSE)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-7e28db.svg)](CONTRIBUTING.md)
